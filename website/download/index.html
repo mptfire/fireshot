@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Get Fireshot</title>
+<meta name="description" content="Download Fireshot, the Qt 6 screenshot tool for Linux with a countdown. Packages, checksums and changelog.">
+<meta name="theme-color" content="#141210">
+<meta property="og:title" content="Get Fireshot">
+<meta property="og:description" content="Downloads, checksums and changelog for Fireshot, the Qt 6 screenshot tool for Linux.">
+<meta property="og:image" content="https://getfireshot.mptfire.de/assets/img/og.jpg">
+<meta property="og:url" content="https://getfireshot.mptfire.de/">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/icon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/img/favicon-16.png">
+<link rel="stylesheet" href="assets/css/site.css">
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <img src="assets/img/icon-32.png" alt="Fireshot icon">
+  <span class="brand">Fireshot</span>
+  <nav><a href="https://fireshot.mptfire.de/">Home</a><a href="#packages">Packages</a><a href="#changelog">Changelog</a></nav>
+</header>
+<main>
+<section class="hero">
+  <h1>Get <span class="accent">Fireshot</span></h1>
+  <p class="sub">Public downloads go live with the first release. This page will carry every artifact and its checksum.</p>
+</section>
+<div class="status"><b>Current status:</b> v0.1.0 prototype — private testing on <a href="https://staging.fireshot.mptfire.de/">staging.fireshot.mptfire.de</a>. Nothing public to download yet; nothing on this page overwrites an existing file, ever.</div>
+<section id="packages">
+  <h2>Planned packages</h2>
+  <div class="grid">
+    <div class="card"><h3>Arch Linux</h3><p>A PKGBUILD and an AUR package, built from the tagged release.</p></div>
+    <div class="card"><h3>Flatpak</h3><p>A Flathub submission once the first public release is out.</p></div>
+    <div class="card"><h3>AppImage</h3><p>A single-file build for any current distribution.</p></div>
+    <div class="card"><h3>From source</h3><p>Clone, build with CMake and Qt 6, run the tests. Takes about two minutes.</p></div>
+  </div>
+  <pre><code>git clone &lt;public repo URL — published with the first release&gt;
+cmake -S fireshot -B build
+cmake --build build
+ctest --test-dir build --output-on-failure</code></pre>
+</section>
+<section id="checksums">
+  <h2>Checksums</h2>
+  <p class="note">Every release artifact is published together with its SHA-256 checksum, here and in the release notes. Verify before running.</p>
+</section>
+<section id="changelog">
+  <h2>Changelog</h2>
+  <h3>v0.1.0 — prototype</h3>
+  <ul>
+    <li>Countdown overlay: big seconds + progress ring; click or Esc cancels; + / − shifts the deadline by 5 s.</li>
+    <li>Capture modes: region (<code>gui</code>), all screens (<code>full</code>), one monitor (<code>screen</code>).</li>
+    <li>Wayland via xdg-desktop-portal, X11 via Qt screen grab.</li>
+    <li>Output to file, clipboard or stdout; existing files are never overwritten.</li>
+    <li>MIT licence; written from scratch.</li>
+  </ul>
+</section>
+</main>
+<footer class="site">
+  <span>© 2026 mptfire (Steve)</span>
+  <span>MIT licensed</span>
+  <span><a href="https://fireshot.mptfire.de/">fireshot.mptfire.de</a></span>
+</footer>
+</div>
+</body>
+</html>

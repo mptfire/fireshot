@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fireshot staging</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#141210">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/icon-32.png">
+<link rel="stylesheet" href="assets/css/site.css">
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <img src="assets/img/icon-32.png" alt="Fireshot icon">
+  <span class="brand">Fireshot <span class="accent">staging</span></span>
+  <nav><a href="https://fireshot.mptfire.de/">Home</a></nav>
+</header>
+<main>
+<section class="hero">
+  <h1>Release-candidate <span class="accent">testing</span></h1>
+  <p class="sub">Untagged snapshots for verification before a release. This page is not linked from the public site.</p>
+</section>
+<div class="status"><b>Heads-up:</b> staging builds are snapshots between tags. Expect rough edges, and report anything odd with the build's commit.</div>
+<section>
+  <h2>Current test build</h2>
+  <table>
+    <tr><th>Build</th><th>Date</th><th>Commit</th><th>What changed</th></tr>
+    <tr><td>v0.1.0+</td><td>2026-12-16</td><td><code>f1f3b09</code></td><td>Icon + desktop integration; F2 (select → wait → auto-capture) in development</td></tr>
+  </table>
+  <p class="note">Builds are shared privately until the first public release; ask for the current one.</p>
+</section>
+<section>
+  <h2>Test checklist</h2>
+  <div class="grid">
+    <div class="card"><h3>Delayed full capture</h3><p><code>fireshot full --delay 3000 -p /tmp/shot.png</code> — badge counts down, file writes cleanly, no portal dialog.</p></div>
+    <div class="card"><h3>Region to clipboard</h3><p><code>fireshot gui --clipboard</code> — drag, Enter; paste target gets the region, not the screen.</p></div>
+    <div class="card"><h3>Badge controls</h3><p>Click and Esc cancel; + / − shift the deadline by 5 s when the badge has focus.</p></div>
+    <div class="card"><h3>Monitor capture</h3><p><code>fireshot screen -n 1 --raw | file -</code> — exactly one monitor's pixels.</p></div>
+  </div>
+</section>
+</main>
+<footer class="site">
+  <span>© 2026 mptfire (Steve)</span>
+  <span>private testing area</span>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fireshot — Qt 6 screenshot tool for Linux</title>
+<meta name="description" content="Fast, lightweight screenshot tool for Linux with a visible countdown before the capture. Built from scratch with Qt 6. MIT licensed.">
+<meta name="theme-color" content="#141210">
+<meta property="og:title" content="Fireshot — screenshots with a countdown">
+<meta property="og:description" content="Pick a region, start a countdown, capture menus and tooltips without racing the mouse. Qt 6, MIT, from scratch.">
+<meta property="og:image" content="https://fireshot.mptfire.de/assets/img/og.jpg">
+<meta property="og:url" content="https://fireshot.mptfire.de/">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/icon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/img/favicon-16.png">
+<link rel="stylesheet" href="assets/css/site.css">
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <img src="assets/img/icon-32.png" alt="Fireshot icon">
+  <span class="brand">Fireshot</span>
+  <nav><a href="#features">Features</a><a href="https://getfireshot.mptfire.de/">Download</a></nav>
+</header>
+<main>
+<section class="hero">
+  <h1>Screenshots <span class="accent">with a countdown</span>.</h1>
+  <p class="sub">Fireshot is a fast, lightweight screenshot tool for Linux, built from scratch with Qt 6. Pick a region, start a countdown, and capture menus, tooltips and pop-ups without racing the mouse.</p>
+  <div class="cta">
+    <a class="button primary" href="https://getfireshot.mptfire.de/">Get Fireshot</a>
+    <a class="button ghost" href="#features">See what it does</a>
+  </div>
+  <img src="assets/img/hero.webp" alt="Fireshot hero: faceted flame inside capture brackets" width="1200" height="630">
+</section>
+<section id="features">
+  <div class="grid">
+    <div class="card"><h3>Countdown overlay</h3><p>A movie-style countdown shows exactly when the shot fires. Click or Esc cancels, + and − shift by five seconds. The rest of the screen stays clickable, so you can open the menu you want to catch.</p></div>
+    <div class="card"><h3>Region on a frozen frame</h3><p>Drag a rectangle on the frozen capture, nudge it with the arrow keys, resize with Shift. What you select is exactly what you get — on Wayland too.</p></div>
+    <div class="card"><h3>Native on Wayland and X11</h3><p>Captures through xdg-desktop-portal on Wayland and Qt's screen grab on X11. No X-only hacks, no blind waits.</p></div>
+    <div class="card"><h3>From scratch, MIT</h3><p>Written from scratch in C++ with Qt 6 — no code from Flameshot or anyone else. MIT licensed; the source is published with the first release.</p></div>
+  </div>
+</section>
+<div class="status"><b>Status:</b> v0.1.0 prototype — public release in preparation. Auto-capture (select → wait → snap) is in development. Testing a release candidate? <a href="https://staging.fireshot.mptfire.de/">staging.fireshot.mptfire.de</a></div>
+</main>
+<footer class="site">
+  <span>© 2026 mptfire (Steve)</span>
+  <span>MIT licensed</span>
+  <span><a href="https://getfireshot.mptfire.de/">getfireshot.mptfire.de</a></span>
+</footer>
+</div>
+</body>
+</html>
