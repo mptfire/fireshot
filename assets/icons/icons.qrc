@@ -1,0 +1,11 @@
+<RCC>
+  <qresource prefix="/icons">
+    <file>hicolor/16x16/apps/org.fireshot.Fireshot.png</file>
+    <file>hicolor/24x24/apps/org.fireshot.Fireshot.png</file>
+    <file>hicolor/32x32/apps/org.fireshot.Fireshot.png</file>
+    <file>hicolor/48x48/apps/org.fireshot.Fireshot.png</file>
+    <file>hicolor/64x64/apps/org.fireshot.Fireshot.png</file>
+    <file>hicolor/128x128/apps/org.fireshot.Fireshot.png</file>
+    <file>hicolor/256x256/apps/org.fireshot.Fireshot.png</file>
+  </qresource>
+</RCC>

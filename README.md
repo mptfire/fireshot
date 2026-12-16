@@ -1,5 +1,7 @@
 # Fireshot
 
+![Fireshot — Qt 6 screenshot tool for Linux](assets/readme-hero.webp)
+
 Screenshot tool for Linux with a visible countdown before a delayed capture.
 Written from scratch in C++ with Qt 6. No code is taken from Flameshot,
 which served as the feature reference.
@@ -83,4 +85,6 @@ what was selected on both platforms.
 ## License
 
 MIT, see the LICENSE file. Written from scratch for this project; Flameshot
-served as the feature reference only and no code was taken from it.
+served as the feature reference only and no code was taken from it. The icon
+and hero artwork in `assets/` were created by the owner and carry the same
+MIT licence.

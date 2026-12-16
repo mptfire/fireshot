@@ -5,6 +5,7 @@ project(fireshot VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wall -Wextra)
@@ -21,3 +22,11 @@ if(FIRESHOT_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
+
+include(GNUInstallDirs)
+install(FILES data/org.fireshot.Fireshot.desktop
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+foreach(_size 16x16 24x24 32x32 48x48 64x64 128x128 256x256)
+    install(FILES assets/icons/hicolor/${_size}/apps/org.fireshot.Fireshot.png
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${_size}/apps)
+endforeach()

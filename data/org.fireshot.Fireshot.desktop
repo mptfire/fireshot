@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Fireshot
+GenericName=Screenshot Tool
+Comment=Capture the screen with a countdown
+Exec=fireshot gui
+TryExec=fireshot
+Icon=org.fireshot.Fireshot
+Terminal=false
+Categories=Graphics;Utility;
+StartupNotify=true
