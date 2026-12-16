@@ -1,0 +1,81 @@
+# Fireshot
+
+Screenshot tool for Linux with a visible countdown before a delayed capture.
+Written from scratch in C++ with Qt 6. No code is taken from Flameshot,
+which served as the feature reference.
+
+Status: prototype (0.1.0). Not yet licensed; see "License" below.
+
+## What it does
+
+- `gui`: shows the screen and lets a region be dragged out. Enter copies,
+  Ctrl+S saves, Esc cancels, arrow keys move, Shift+arrows resize,
+  Ctrl+arrows move by 10.
+- `full`: captures every screen without interaction.
+- `screen`: captures one monitor.
+- `info`: lists the monitors and the capture backend.
+
+Any capture command accepts:
+
+| Option | Effect |
+|---|---|
+| `-d, --delay <ms>` | Wait before capturing |
+| `--countdown <auto\|never>` | Show the overlay during a delay (default auto) |
+| `--settle <ms>` | Pause between hiding the overlay and capturing (default 250) |
+| `-p, --path <path>` | Save to a directory or a PNG file; existing files are never overwritten |
+| `-c, --clipboard` | Copy to the clipboard |
+| `-r, --raw` | Write the PNG to standard output |
+
+The countdown overlay is a small always-on-top badge showing the seconds left
+and a ring that empties. The rest of the screen stays clickable, so a menu or
+tooltip can be opened while it runs. Clicking the badge or pressing Escape
+cancels; `+` and `-` shift the deadline by 5 seconds when the badge has focus.
+
+Examples:
+
+```sh
+fireshot full -d 3000 -c                    # 3 s countdown, all screens to clipboard
+fireshot gui --delay 5000 -p ~/Pictures     # countdown, then drag a region, auto-save
+fireshot screen -n 0 --raw > monitor.png    # first monitor as a file
+fireshot info
+```
+
+Exit codes: 0 success, 1 usage error, 2 capture failed, 3 cancelled.
+
+## Build
+
+Requires Qt 6.2 or newer (Widgets, DBus, Test), CMake 3.22 and a C++20 compiler.
+
+```sh
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/src/fireshot info
+```
+
+## How it captures
+
+- Wayland: through the `Screenshot` interface of xdg-desktop-portal, because
+  the compositor does not let a regular client read the screen. A compositor
+  may show a consent dialog; KDE does not for this request.
+- X11: Qt grabs each screen and the results are combined into one image.
+
+Region selection happens on the already-captured image, so the result matches
+what was selected on both platforms.
+
+## Known limits
+
+- No tray icon, daemon, global shortcut or settings window yet. Each run is
+  one process.
+- Clipboard content lives only while a clipboard manager exists to keep it
+  (KDE and GNOME have one). On other desktops the copy is lost when the
+  process exits.
+- On Wayland the selector covers the monitor under the pointer. Dragging a
+  region across two monitors is not supported.
+- With monitors of different scale factors, the scale of a portal capture is
+  estimated from the image width.
+- Keyboard focus for the badge is not guaranteed on Wayland; click to cancel.
+
+## License
+
+Not chosen yet. Until a LICENSE file is added, the author keeps all rights.
