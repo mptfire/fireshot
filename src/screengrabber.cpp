@@ -2,6 +2,7 @@
 
 #include <QDBusConnection>
 #include <QDBusInterface>
+#include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
@@ -9,7 +10,9 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QPainter>
+#include <QRandomGenerator>
 #include <QScreen>
+#include <QTimer>
 #include <QUrl>
 
 namespace {
@@ -17,7 +20,12 @@ const QString PortalService = QStringLiteral("org.freedesktop.portal.Desktop");
 const QString PortalScreenshotInterface =
   QStringLiteral("org.freedesktop.portal.Screenshot");
 const QString PortalRequestInterface = QStringLiteral("org.freedesktop.portal.Request");
+const QString PortalRequestBasePath = QStringLiteral("/org/freedesktop/portal/desktop/request");
+// A portal that never answers must not hang the capture forever, and its
+// half-made request must not linger behind.
+constexpr int PortalTimeoutMs = 30 * 1000;
 constexpr uint PortalResponseSuccess = 0;
+constexpr uint PortalResponseCancelled = 1;
 
 QRect desktopGeometry()
 {
@@ -52,9 +60,35 @@ bool ScreenGrabber::usesPortal()
     return QGuiApplication::platformName() != QLatin1String("xcb");
 }
 
+QString ScreenGrabber::portalRequestPath(const QString& baseService, const QString& token)
+{
+    // The spec builds the request path from the caller's unique bus name
+    // (":1.567" becomes "1_567") and the handle token.
+    QString sender = baseService;
+    if (sender.startsWith(QLatin1Char(':'))) {
+        sender.remove(0, 1);
+    }
+    sender.replace(QLatin1Char('.'), QLatin1Char('_'));
+    return PortalRequestBasePath + QLatin1Char('/') + sender + QLatin1Char('/') + token;
+}
+
+QString ScreenGrabber::portalHandleToken()
+{
+    // A token may contain only [A-Za-z0-9_]; 8 hex digits keep two of our own
+    // requests from colliding.
+    return QStringLiteral("fireshot%1")
+      .arg(QRandomGenerator::system()->generate(), 8, 16, QLatin1Char('0'));
+}
+
 ScreenGrabber::ScreenGrabber(QObject* parent)
   : QObject(parent)
 {
+}
+
+ScreenGrabber::~ScreenGrabber()
+{
+    // A grabber destroyed mid-request must not keep the subscription alive.
+    stopPortalWatch();
 }
 
 void ScreenGrabber::grabAll()
@@ -128,30 +162,42 @@ void ScreenGrabber::grabWithPortal()
         return;
     }
 
-    // Listen before asking. The portal may answer as soon as the call returns,
-    // and a signal nobody is listening for is dropped.
-    m_listeningToPortal = bus.connect(PortalService,
-                                      QString(),
-                                      PortalRequestInterface,
-                                      QStringLiteral("Response"),
-                                      this,
-                                      SLOT(onPortalResponse(uint,QVariantMap)));
-    if (!m_listeningToPortal) {
+    const QString token = portalHandleToken();
+    // The spec predicts the request object path from our unique bus name and
+    // the handle token. Subscribing to that exact path before the call closes
+    // two traps: an answer that arrives before a late subscription would be
+    // lost, and a wildcard match would also catch other applications' request
+    // answers and mistake them for ours.
+    m_requestPath = portalRequestPath(bus.baseService(), token);
+    m_portalPending = true;
+    const bool listening = bus.connect(PortalService,
+                                       m_requestPath,
+                                       PortalRequestInterface,
+                                       QStringLiteral("Response"),
+                                       this,
+                                       SLOT(onPortalResponse(uint,QVariantMap)));
+    if (!listening) {
+        m_portalPending = false;
         emit failed(tr("Could not listen for the screenshot portal's answer."));
         return;
     }
+
+    m_portalTimeout = new QTimer(this);
+    m_portalTimeout->setSingleShot(true);
+    connect(m_portalTimeout, &QTimer::timeout, this, &ScreenGrabber::onPortalTimeout);
+    m_portalTimeout->start(PortalTimeoutMs);
 
     QDBusInterface portal(PortalService,
                           QStringLiteral("/org/freedesktop/portal/desktop"),
                           PortalScreenshotInterface,
                           bus);
     if (!portal.isValid()) {
-        stopListeningToPortal();
-        emit failed(tr("The screenshot portal is not available."));
+        failPortal(tr("The screenshot portal is not available."));
         return;
     }
 
     QVariantMap options;
+    options.insert(QStringLiteral("handle_token"), token);
     options.insert(QStringLiteral("interactive"), false);
     options.insert(QStringLiteral("modal"), false);
 
@@ -169,20 +215,31 @@ void ScreenGrabber::onScreenshotCallFinished(QDBusPendingCallWatcher* watcher)
     watcher->deleteLater();
     const QDBusPendingReply<QDBusObjectPath> reply = *watcher;
     if (reply.isError()) {
-        stopListeningToPortal();
-        emit failed(tr("The screenshot portal refused the request: %1").arg(reply.error().message()));
+        failPortal(tr("The screenshot portal refused the request: %1").arg(reply.error().message()));
+        return;
     }
-    // The answer arrives as the Response signal.
+    // The reply names the request object; keep it as the Close() target on
+    // timeout. With handle_token sent, the spec guarantees it equals the
+    // predicted path we subscribed to. The answer itself arrives as the
+    // Response signal on that path.
+    const QDBusObjectPath handle = reply.value();
+    if (!handle.path().isEmpty()) {
+        m_requestPath = handle.path();
+    }
 }
 
 void ScreenGrabber::onPortalResponse(uint response, const QVariantMap& results)
 {
-    stopListeningToPortal();
+    if (!m_portalPending) {
+        // Late signal after a timeout or a closed request.
+        return;
+    }
+    stopPortalWatch();
 
     if (response != PortalResponseSuccess) {
-        emit failed(response == 1 ? tr("The screenshot was cancelled in the portal dialog.")
-                                  : tr("The screenshot portal rejected the request (response %1).")
-                                      .arg(response));
+        emit failed(response == PortalResponseCancelled
+                      ? tr("The screenshot was cancelled in the portal dialog.")
+                      : tr("The screenshot portal rejected the request (response %1).").arg(response));
         return;
     }
 
@@ -204,16 +261,41 @@ void ScreenGrabber::onPortalResponse(uint response, const QVariantMap& results)
     emit finished(capture);
 }
 
-void ScreenGrabber::stopListeningToPortal()
+void ScreenGrabber::onPortalTimeout()
 {
-    if (!m_listeningToPortal) {
+    if (!m_portalPending) {
         return;
     }
-    m_listeningToPortal = false;
-    QDBusConnection::sessionBus().disconnect(PortalService,
-                                             QString(),
-                                             PortalRequestInterface,
-                                             QStringLiteral("Response"),
-                                             this,
-                                             SLOT(onPortalResponse(uint,QVariantMap)));
+    const QString path = m_requestPath;
+    stopPortalWatch();
+    // Ask the portal to drop the half-made request, so nothing is left behind
+    // on the bus. Fire and forget: if the portal is stuck, this call also gets
+    // no answer.
+    const QDBusMessage close =
+      QDBusMessage::createMethodCall(PortalService, path, PortalRequestInterface, QStringLiteral("Close"));
+    QDBusConnection::sessionBus().asyncCall(close);
+    emit failed(tr("The screenshot portal did not answer within %1 s; its half-made request was asked to close.")
+                  .arg(PortalTimeoutMs / 1000));
+}
+
+void ScreenGrabber::stopPortalWatch()
+{
+    if (m_portalTimeout) {
+        m_portalTimeout->stop();
+    }
+    if (m_portalPending) {
+        m_portalPending = false;
+        QDBusConnection::sessionBus().disconnect(PortalService,
+                                                 m_requestPath,
+                                                 PortalRequestInterface,
+                                                 QStringLiteral("Response"),
+                                                 this,
+                                                 SLOT(onPortalResponse(uint,QVariantMap)));
+    }
+}
+
+void ScreenGrabber::failPortal(const QString& message)
+{
+    stopPortalWatch();
+    emit failed(message);
 }

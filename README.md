@@ -59,6 +59,9 @@ ctest --test-dir build --output-on-failure
   the compositor does not let a regular client read the screen. A compositor
   may show a consent dialog; KDE does not for this request.
 - X11: Qt grabs each screen and the results are combined into one image.
+- A portal capture that gets no answer within 30 seconds is reported as
+  failed, and the portal is asked to close the half-made request, so a stuck
+  portal cannot hang Fireshot indefinitely.
 
 Region selection happens on the already-captured image, so the result matches
 what was selected on both platforms.
@@ -67,9 +70,10 @@ what was selected on both platforms.
 
 - No tray icon, daemon, global shortcut or settings window yet. Each run is
   one process.
-- Clipboard content lives only while a clipboard manager exists to keep it
-  (KDE and GNOME have one). On other desktops the copy is lost when the
-  process exits.
+- Clipboard content lives only while a clipboard manager keeps it. This
+  Plasma desktop does (Klipper runs inside plasmashell), so `--clipboard`
+  survives exit here; on desktops without one the copy is lost when the
+  process exits. Check with: `wl-paste | file -`.
 - On Wayland the selector covers the monitor under the pointer. Dragging a
   region across two monitors is not supported.
 - With monitors of different scale factors, the scale of a portal capture is
@@ -78,4 +82,5 @@ what was selected on both platforms.
 
 ## License
 
-Not chosen yet. Until a LICENSE file is added, the author keeps all rights.
+MIT, see the LICENSE file. Written from scratch for this project; Flameshot
+served as the feature reference only and no code was taken from it.

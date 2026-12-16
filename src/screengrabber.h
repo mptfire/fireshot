@@ -4,7 +4,9 @@
 #include "capturegeometry.h"
 
 #include <QObject>
+#include <QString>
 
+class QTimer;
 class QDBusPendingCallWatcher;
 
 // Captures the whole desktop. On Wayland this has to go through the
@@ -17,7 +19,17 @@ public:
     // True when captures need the portal, which is the case on Wayland.
     static bool usesPortal();
 
+    // The request object path the portal spec predicts for a caller's unique
+    // bus name and a handle token: dots become underscores, the leading colon
+    // of the name is dropped. ":1.567" plus "tok" becomes
+    // /org/freedesktop/portal/desktop/request/1_567/tok
+    static QString portalRequestPath(const QString& baseService, const QString& token);
+
+    // A handle token for the request path: "fireshot" plus 8 hex digits.
+    static QString portalHandleToken();
+
     explicit ScreenGrabber(QObject* parent = nullptr);
+    ~ScreenGrabber() override;
 
     // Starts a capture of every screen. finished() or failed() follows.
     void grabAll();
@@ -29,13 +41,20 @@ signals:
 private Q_SLOTS:
     void onScreenshotCallFinished(QDBusPendingCallWatcher* watcher);
     void onPortalResponse(uint response, const QVariantMap& results);
+    void onPortalTimeout();
 
 private:
     void grabWithQt();
     void grabWithPortal();
-    void stopListeningToPortal();
+    // Drops the match and the timeout timer. Called on every end of a portal
+    // request, successful or not.
+    void stopPortalWatch();
+    // Cleans up and reports a failed portal request.
+    void failPortal(const QString& message);
 
-    bool m_listeningToPortal = false;
+    QTimer* m_portalTimeout = nullptr;
+    QString m_requestPath;
+    bool m_portalPending = false;
 };
 
 #endif
