@@ -1,11 +1,18 @@
 #include "capturegeometry.h"
+#include "output.h"
 #include "regionselector.h"
 
-#include <QColor>
 #include <QApplication>
+#include <QClipboard>
+#include <QColor>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QGuiApplication>
 #include <QImage>
 #include <QPixmap>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 
 namespace {
@@ -204,7 +211,91 @@ void TestRegionSelector::arrowKeysMoveAndResizeTheSelection()
     QCOMPARE(selector.selection(), QRect(11, 30, 102, 201));
 }
 
-// One main for both test classes; QTEST_MAIN would define it twice.
+// Writing a file, resolving the target name, and the clipboard call.
+class TestOutput : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void directoryGetsAnAutomaticPngName();
+    void takenFileNameIsNumbered();
+    void missingDirectoryIsAnError();
+    void writtenFileIsAPngOfTheSameSize();
+    void copyPutsTheImageOnTheClipboard();
+};
+
+void TestOutput::directoryGetsAnAutomaticPngName()
+{
+    QTemporaryDir dir;
+    QString error;
+
+    const QString target = Output::targetFilePath(dir.path(), &error);
+
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QVERIFY(target.startsWith(dir.path() + QLatin1Char('/')));
+    QVERIFY(target.contains(QLatin1String("fireshot_")));
+    QVERIFY(target.endsWith(QLatin1String(".png")));
+    QVERIFY(!QFileInfo::exists(target));
+}
+
+void TestOutput::takenFileNameIsNumbered()
+{
+    QTemporaryDir dir;
+    QFile taken(dir.filePath(QStringLiteral("shot.png")));
+    QVERIFY(taken.open(QIODevice::WriteOnly));
+    taken.write("x");
+    taken.close();
+    QString error;
+
+    // Nothing existing is overwritten; an extension is added when missing.
+    QCOMPARE(Output::targetFilePath(dir.filePath(QStringLiteral("shot.png")), &error),
+             dir.filePath(QStringLiteral("shot-1.png")));
+    QCOMPARE(Output::targetFilePath(dir.filePath(QStringLiteral("shot")), &error),
+             dir.filePath(QStringLiteral("shot-1.png")));
+}
+
+void TestOutput::missingDirectoryIsAnError()
+{
+    QString error;
+
+    const QString target =
+      Output::targetFilePath(QStringLiteral("/no-such-dir-for-fireshot-tests/out.png"), &error);
+
+    QVERIFY(target.isEmpty());
+    QVERIFY(!error.isEmpty());
+}
+
+void TestOutput::writtenFileIsAPngOfTheSameSize()
+{
+    QTemporaryDir dir;
+    QImage image(37, 23, QImage::Format_ARGB32);
+    image.fill(Qt::red);
+    QString error;
+
+    const QString target = Output::targetFilePath(dir.filePath(QStringLiteral("cap.png")), &error);
+    QVERIFY(Output::writeToPath(image, target, &error));
+
+    const QImage read(target);
+    QCOMPARE(read.size(), QSize(37, 23));
+    QCOMPARE(read.pixelColor(10, 10), QColor(Qt::red));
+}
+
+void TestOutput::copyPutsTheImageOnTheClipboard()
+{
+    QImage image(41, 29, QImage::Format_ARGB32);
+    image.fill(Qt::blue);
+    QString error;
+
+    QVERIFY(Output::copyToClipboard(image, &error));
+
+    // The offscreen platform keeps the clipboard in process, which shows the
+    // call path works; it says nothing about keeping the content after exit.
+    const QImage pasted = QGuiApplication::clipboard()->image();
+    QCOMPARE(pasted.size(), QSize(41, 29));
+    QCOMPARE(pasted.pixelColor(5, 5), QColor(Qt::blue));
+}
+
+// One main for all test classes; QTEST_MAIN would define it more than once.
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
@@ -215,6 +306,10 @@ int main(int argc, char** argv)
     }
     {
         TestRegionSelector tests;
+        status |= QTest::qExec(&tests, argc, argv);
+    }
+    {
+        TestOutput tests;
         status |= QTest::qExec(&tests, argc, argv);
     }
     return status;
