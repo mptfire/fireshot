@@ -12,7 +12,10 @@ Status: prototype (0.1.0). Not yet licensed; see "License" below.
 
 - `gui`: shows the screen and lets a region be dragged out. Enter copies,
   Ctrl+S saves, Esc cancels, arrow keys move, Shift+arrows resize,
-  Ctrl+arrows move by 10.
+  Ctrl+arrows move by 10. Pressing T on a selection starts a 5 s countdown
+  anchored on the region; when it ends the screen is captured again and the
+  same region is delivered — this is how an open menu or tooltip gets into
+  the shot.
 - `full`: captures every screen without interaction.
 - `screen`: captures one monitor.
 - `info`: lists the monitors and the capture backend.
@@ -24,6 +27,7 @@ Any capture command accepts:
 | `-d, --delay <ms>` | Wait before capturing |
 | `--countdown <auto\|never>` | Show the overlay during a delay (default auto) |
 | `--settle <ms>` | Pause between hiding the overlay and capturing (default 250) |
+| `--autocapture <ms>` | gui only: after the drag, count down and re-capture the region automatically |
 | `-p, --path <path>` | Save to a directory or a PNG file; existing files are never overwritten |
 | `-c, --clipboard` | Copy to the clipboard |
 | `-r, --raw` | Write the PNG to standard output |
@@ -38,6 +42,7 @@ Examples:
 ```sh
 fireshot full -d 3000 -c                    # 3 s countdown, all screens to clipboard
 fireshot gui --delay 5000 -p ~/Pictures     # countdown, then drag a region, auto-save
+fireshot gui --autocapture 3000 -c          # drag region, 3 s countdown, fresh capture of it to clipboard
 fireshot screen -n 0 --raw > monitor.png    # first monitor as a file
 fireshot info
 ```
@@ -67,6 +72,8 @@ ctest --test-dir build --output-on-failure
 
 Region selection happens on the already-captured image, so the result matches
 what was selected on both platforms.
+- Tooltips auto-hide after a few seconds; for those prefer a short auto-capture
+countdown (--autocapture 1500) or capture menus, which stay open.
 
 ## Known limits
 

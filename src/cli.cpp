@@ -49,7 +49,8 @@ QString commandDescription(CaptureMode mode)
     case CaptureMode::Gui:
         return QStringLiteral("Shows the screen and lets a region be dragged out.\n"
                               "Without --path or --clipboard: Enter copies the region, Ctrl+S saves it,\n"
-                              "Esc cancels.");
+                              "Esc cancels. With a selection, T starts a 5 s countdown that\n"
+                              "re-captures the same region automatically (auto-capture).");
     case CaptureMode::Full:
         return QStringLiteral("Captures every screen without interaction.");
     case CaptureMode::Screen:
@@ -166,6 +167,11 @@ ParseResult parse(const QStringList& arguments)
     const QCommandLineOption numberOption({ QStringLiteral("n"), QStringLiteral("number") },
                                           QStringLiteral("Monitor to capture, counted from 0. See: fireshot info"),
                                           QStringLiteral("n"));
+    const QCommandLineOption autocaptureOption(
+      QStringLiteral("autocapture"),
+      QStringLiteral("After the region is dragged, count down <ms> and re-capture the same region "
+                     "automatically (e.g. --autocapture 3000). T does the same with 5 s."),
+      QStringLiteral("ms"));
     parser.addOptions({ delayOption,
                         countdownOption,
                         settleOption,
@@ -174,6 +180,9 @@ ParseResult parse(const QStringList& arguments)
                         rawOption });
     if (options.mode == CaptureMode::Screen) {
         parser.addOption(numberOption);
+    }
+    if (options.mode == CaptureMode::Gui) {
+        parser.addOption(autocaptureOption);
     }
 
     // QCommandLineParser takes the first element as the program name and
@@ -237,6 +246,10 @@ ParseResult parse(const QStringList& arguments)
     options.clipboard = parser.isSet(clipboardOption);
     options.savePath = parser.value(pathOption);
     options.raw = parser.isSet(rawOption);
+    if (parser.isSet(autocaptureOption)
+        && !parseMilliseconds(parser, autocaptureOption, &options.autocaptureMilliseconds, &result.error)) {
+        return result;
+    }
 
     result.status = ParseResult::Status::Run;
     return result;

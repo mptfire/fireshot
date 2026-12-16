@@ -1,5 +1,8 @@
 #include "regionselector.h"
 
+#include "countdowncontroller.h"
+#include "countdownpaint.h"
+
 #include <QColor>
 #include <QCursor>
 #include <QFontMetrics>
@@ -8,6 +11,7 @@
 #include <QMouseEvent>
 #include <QPaintEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPen>
 #include <QScreen>
 #include <QShowEvent>
@@ -17,6 +21,9 @@ namespace {
 constexpr int MinimumSelection = 3;
 constexpr int MoveStep = 1;
 constexpr int FastMoveStep = 10;
+// The countdown the T key starts when --autocapture gave no duration.
+constexpr int DefaultAutocaptureMs = 5000;
+constexpr int CountdownAdjustMs = 5000;
 
 const QColor SelectionAccent(255, 106, 61);
 const QColor LabelBackground(20, 20, 24, 215);
@@ -33,13 +40,15 @@ QImage withUnitPixelRatio(const QPixmap& pixmap)
 
 RegionSelector::RegionSelector(const ScreenCapture& capture,
                                const QRect& screenGeometry,
-                               std::optional<Action> autoAcceptAction)
+                               std::optional<Action> autoAcceptAction,
+                               int autocaptureMilliseconds)
   : QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint)
   , m_image(withUnitPixelRatio(capture.image))
   , m_screenGeometry(screenGeometry)
   , m_captureGeometry(capture.geometry)
   , m_devicePixelRatio(capture.devicePixelRatio)
   , m_autoAcceptAction(autoAcceptAction)
+  , m_autocaptureMs(qMax(0, autocaptureMilliseconds))
 {
     setWindowTitle(tr("Fireshot"));
     setCursor(Qt::CrossCursor);
@@ -67,10 +76,56 @@ QRect RegionSelector::selection() const
     return m_selection;
 }
 
+bool RegionSelector::isCountingDown() const
+{
+    return m_countingDown;
+}
+
 void RegionSelector::accept(Action action)
 {
     hide();
     emit regionChosen(toDesktop(m_selection), action);
+}
+
+void RegionSelector::startCountdown(int milliseconds)
+{
+    if (m_selection.isEmpty() || m_countingDown) {
+        return;
+    }
+    if (!m_countdown) {
+        m_countdown = new CountdownController(this);
+        connect(m_countdown, &CountdownController::finished, this, &RegionSelector::onAutocaptureFinished);
+        connect(m_countdown, &CountdownController::remainingTimeChanged, this, [this] { update(); });
+    }
+    m_countingDown = true;
+    m_countdown->start(qMax(1, milliseconds));
+    update();
+}
+
+void RegionSelector::stopCountdown()
+{
+    if (!m_countingDown) {
+        return;
+    }
+    m_countingDown = false;
+    if (m_countdown) {
+        m_countdown->cancel();
+    }
+    update();
+}
+
+void RegionSelector::onAutocaptureFinished()
+{
+    if (!m_countingDown) {
+        return;
+    }
+    m_countingDown = false;
+    const QRect region = toDesktop(m_selection);
+    const Action action = m_autoAcceptAction.value_or(Action::Copy);
+    // Hidden before the signal: the re-capture that follows must not show
+    // the selector.
+    hide();
+    emit autocaptureRequested(region, action);
 }
 
 void RegionSelector::moveSelection(int dx, int dy)
@@ -132,6 +187,35 @@ void RegionSelector::paintEvent(QPaintEvent*)
     painter.setPen(QPen(SelectionAccent, 2));
     painter.drawRect(local.adjusted(1, 1, -1, -1));
 
+    if (m_countingDown && m_countdown) {
+        // The countdown pill sits above the selection's top-right corner,
+        // inside the widget, flipping below near the screen's top edge.
+        QRectF pill(0, 0, 60, 56);
+        pill.moveTopRight(QPointF(m_selection.right() - 6.0, m_selection.top() - pill.height() - 6.0));
+        if (pill.top() < 2) {
+            pill.moveTop(m_selection.top() + 6.0);
+        }
+        if (pill.left() < 2) {
+            pill.moveLeft(m_selection.left() + 6.0);
+        }
+        QPainterPath background;
+        background.addRoundedRect(pill, pill.height() / 2, pill.height() / 2);
+        painter.fillPath(background, CountdownPaint::Background);
+
+        QRectF ring(0, 0, 40, 40);
+        ring.moveCenter(QPointF(pill.left() + 8 + ring.width() / 2, pill.center().y()));
+        QFont digitsFont = font();
+        digitsFont.setPointSize(15);
+        digitsFont.setWeight(QFont::Bold);
+        CountdownPaint::drawRingAndSeconds(&painter,
+                                           ring,
+                                           m_countdown->remainingMilliseconds(),
+                                           m_countdown->totalMilliseconds(),
+                                           digitsFont,
+                                           5);
+        return;
+    }
+
     const QString label = tr("%1 x %2").arg(m_selection.width()).arg(m_selection.height());
     const QSize labelSize = QFontMetrics(font()).size(Qt::TextSingleLine, label) + QSize(12, 8);
     QRectF box(local.left(), local.top() - labelSize.height() - 4, labelSize.width(), labelSize.height());
@@ -145,6 +229,10 @@ void RegionSelector::paintEvent(QPaintEvent*)
 
 void RegionSelector::mousePressEvent(QMouseEvent* event)
 {
+    if (m_countingDown) {
+        // A click while waiting means the user wants to redo the selection.
+        stopCountdown();
+    }
     if (event->button() != Qt::LeftButton) {
         QWidget::mousePressEvent(event);
         return;
@@ -178,6 +266,10 @@ void RegionSelector::mouseReleaseEvent(QMouseEvent* event)
         emit cancelled();
         return;
     }
+    if (m_autocaptureMs > 0) {
+        startCountdown(m_autocaptureMs);
+        return;
+    }
     if (m_autoAcceptAction) {
         accept(*m_autoAcceptAction);
     }
@@ -185,7 +277,7 @@ void RegionSelector::mouseReleaseEvent(QMouseEvent* event)
 
 void RegionSelector::mouseDoubleClickEvent(QMouseEvent* event)
 {
-    if (event->button() == Qt::LeftButton && !m_selection.isEmpty()) {
+    if (event->button() == Qt::LeftButton && !m_selection.isEmpty() && !m_countingDown) {
         accept(m_autoAcceptAction.value_or(Action::Copy));
         return;
     }
@@ -195,8 +287,28 @@ void RegionSelector::mouseDoubleClickEvent(QMouseEvent* event)
 void RegionSelector::keyPressEvent(QKeyEvent* event)
 {
     if (event->matches(QKeySequence::Cancel) || event->key() == Qt::Key_Escape) {
+        stopCountdown();
         hide();
         emit cancelled();
+        return;
+    }
+    if (m_countingDown) {
+        // Only the countdown adjust keys work while waiting.
+        switch (event->key()) {
+        case Qt::Key_Plus:
+        case Qt::Key_Equal:
+        case Qt::Key_Up:
+            m_countdown->extend(CountdownAdjustMs);
+            break;
+        case Qt::Key_Minus:
+        case Qt::Key_Underscore:
+        case Qt::Key_Down:
+            m_countdown->extend(-CountdownAdjustMs);
+            break;
+        default:
+            break;
+        }
+        event->accept();
         return;
     }
     if (m_selection.isEmpty()) {
@@ -211,6 +323,10 @@ void RegionSelector::keyPressEvent(QKeyEvent* event)
     }
     if (event->matches(QKeySequence::Save)) {
         accept(Action::Save);
+        return;
+    }
+    if (event->key() == Qt::Key_T) {
+        startCountdown(m_autocaptureMs > 0 ? m_autocaptureMs : DefaultAutocaptureMs);
         return;
     }
 

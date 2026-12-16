@@ -5,6 +5,7 @@ add_library(fireshot_core STATIC
     cli.cpp
     countdownbadge.cpp
     countdowncontroller.cpp
+    countdownpaint.cpp
     output.cpp
     regionselector.cpp
     screengrabber.cpp

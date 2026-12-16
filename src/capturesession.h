@@ -26,6 +26,9 @@ struct CaptureOptions
     // Pause between hiding the countdown overlay and capturing, so the overlay
     // is gone from the image.
     int settleMilliseconds = 250;
+    // Auto-capture: after the region is dragged, wait this long (anchored
+    // countdown on the region) and re-capture the same region. 0 = off.
+    int autocaptureMilliseconds = 0;
     CountdownPolicy countdown = CountdownPolicy::Auto;
     // Directory or PNG file to save to. Empty means no file.
     QString savePath;
@@ -55,6 +58,7 @@ private:
     void onCaptured(const ScreenCapture& capture);
     void onCaptureFailed(const QString& message);
     void selectRegion(const ScreenCapture& capture);
+    void onAutocaptureRequested(const QRect& desktopRegion, RegionSelector::Action action);
     void deliver(const QImage& image, RegionSelector::Action action);
     void finish(int exitCode);
 
@@ -64,6 +68,11 @@ private:
     RegionSelector* m_selector = nullptr;
     QTimer* m_captureWatchdog = nullptr;
     ScreenCapture m_capture;
+    // Pending auto-capture: the region to re-capture and the action for its
+    // delivery, set when the region countdown ends.
+    QRect m_autocaptureRegion;
+    RegionSelector::Action m_autocaptureAction = RegionSelector::Action::Copy;
+    bool m_regrabPending = false;
     bool m_finished = false;
 };
 

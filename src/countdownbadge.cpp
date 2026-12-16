@@ -1,6 +1,7 @@
 #include "countdownbadge.h"
 
 #include "countdowncontroller.h"
+#include "countdownpaint.h"
 
 #include <QColor>
 #include <QFont>
@@ -19,14 +20,7 @@ constexpr int BadgeHeight = 132;
 constexpr int BottomMargin = 72;
 constexpr int AdjustStepMs = 5000;
 
-// Qt measures arc angles in sixteenths of a degree.
-constexpr int FullCircle = 360 * 16;
-
-const QColor BadgeBackground(20, 20, 24, 215);
-const QColor BadgeAccent(255, 106, 61);
-const QColor BadgeText(255, 255, 255);
 const QColor BadgeMutedText(255, 255, 255, 150);
-const QColor BadgeTrack(255, 255, 255, 40);
 } // namespace
 
 CountdownBadge::CountdownBadge(CountdownController* controller)
@@ -79,29 +73,13 @@ void CountdownBadge::paintEvent(QPaintEvent*)
 
     QPainterPath pill;
     pill.addRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 18, 18);
-    painter.fillPath(pill, BadgeBackground);
+    painter.fillPath(pill, CountdownPaint::Background);
 
-    // Progress ring: full when the countdown starts, empty when it ends.
     const QRectF ring(18, 18, 96, 96);
-    painter.setBrush(Qt::NoBrush);
-    painter.setPen(QPen(BadgeTrack, 7));
-    painter.drawEllipse(ring);
-
-    const int total = m_controller->totalMilliseconds();
-    const qreal fraction =
-      total > 0 ? qreal(m_remainingMs) / qreal(total) : qreal(0);
-    QPen progressPen(BadgeAccent, 7);
-    progressPen.setCapStyle(Qt::RoundCap);
-    painter.setPen(progressPen);
-    // Start at 12 o'clock and run clockwise.
-    painter.drawArc(ring, 90 * 16, -qRound(qBound(qreal(0), fraction, qreal(1)) * FullCircle));
-
     QFont digitsFont = font();
     digitsFont.setPointSize(34);
     digitsFont.setWeight(QFont::Bold);
-    painter.setFont(digitsFont);
-    painter.setPen(BadgeText);
-    painter.drawText(ring, Qt::AlignCenter, QString::number(displayedSeconds()));
+    CountdownPaint::drawRingAndSeconds(&painter, ring, m_remainingMs, m_controller->totalMilliseconds(), digitsFont, 7);
 
     const qreal textLeft = ring.right() + 16;
     const qreal textWidth = width() - textLeft - 16;
@@ -110,7 +88,7 @@ void CountdownBadge::paintEvent(QPaintEvent*)
     titleFont.setPointSize(9);
     titleFont.setWeight(QFont::DemiBold);
     painter.setFont(titleFont);
-    painter.setPen(BadgeAccent);
+    painter.setPen(CountdownPaint::Accent);
     painter.drawText(QRectF(textLeft, 28, textWidth, 20),
                      Qt::AlignLeft | Qt::AlignVCenter,
                      tr("CAPTURING IN"));
@@ -118,7 +96,7 @@ void CountdownBadge::paintEvent(QPaintEvent*)
     QFont hintFont = font();
     hintFont.setPointSize(10);
     painter.setFont(hintFont);
-    painter.setPen(BadgeText);
+    painter.setPen(CountdownPaint::Text);
     painter.drawText(QRectF(textLeft, 50, textWidth, 20),
                      Qt::AlignLeft | Qt::AlignVCenter,
                      tr("Click or Esc cancels"));

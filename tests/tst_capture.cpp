@@ -102,6 +102,11 @@ private Q_SLOTS:
     void escapeCancels();
     void autoAcceptChoosesOnRelease();
     void arrowKeysMoveAndResizeTheSelection();
+    void pressTStartsCountdownThenRequestsAutocapture();
+    void escapeDuringCountdownAbortsEverything();
+    void clickDuringCountdownReturnsToSelection();
+    void releaseStartsCountdownWhenAutocaptureEnabled();
+    void plusThenMinusEndsTheCountdownEarly();
 };
 
 void TestRegionSelector::initTestCase()
@@ -209,6 +214,128 @@ void TestRegionSelector::arrowKeysMoveAndResizeTheSelection()
 
     QTest::keyClick(&selector, Qt::Key_Down, Qt::ControlModifier);
     QCOMPARE(selector.selection(), QRect(11, 30, 102, 201));
+}
+
+void TestRegionSelector::pressTStartsCountdownThenRequestsAutocapture()
+{
+    const QRect screenGeometry(0, 0, 400, 300);
+    const ScreenCapture capture = solidCapture(screenGeometry, 1.0, Qt::black);
+    RegionSelector selector(capture, screenGeometry, std::nullopt, 120);
+    QSignalSpy chosenSpy(&selector, &RegionSelector::regionChosen);
+    QSignalSpy autoSpy(&selector, &RegionSelector::autocaptureRequested);
+    QSignalSpy cancelledSpy(&selector, &RegionSelector::cancelled);
+    selector.showFullScreenOnScreen();
+
+    drag(&selector, QPoint(5, 5), QPoint(50, 50));
+    QTest::keyClick(&selector, Qt::Key_T);
+    QVERIFY(selector.isCountingDown());
+
+    // Not accepted straight away: the countdown runs first.
+    QCOMPARE(chosenSpy.count(), 0);
+    QCOMPARE(autoSpy.count(), 0);
+
+    QTRY_COMPARE_WITH_TIMEOUT(autoSpy.count(), 1, 2000);
+    QCOMPARE(chosenSpy.count(), 0);
+    QCOMPARE(cancelledSpy.count(), 0);
+    QVERIFY(!selector.isVisible());
+    QCOMPARE(autoSpy.first().at(0).toRect(), QRect(5, 5, 46, 46));
+    QCOMPARE(autoSpy.first().at(1).value<RegionSelector::Action>(), RegionSelector::Action::Copy);
+}
+
+void TestRegionSelector::escapeDuringCountdownAbortsEverything()
+{
+    const QRect screenGeometry(0, 0, 400, 300);
+    const ScreenCapture capture = solidCapture(screenGeometry, 1.0, Qt::black);
+    RegionSelector selector(capture, screenGeometry, std::nullopt, 400);
+    QSignalSpy chosenSpy(&selector, &RegionSelector::regionChosen);
+    QSignalSpy autoSpy(&selector, &RegionSelector::autocaptureRequested);
+    QSignalSpy cancelledSpy(&selector, &RegionSelector::cancelled);
+    selector.showFullScreenOnScreen();
+
+    drag(&selector, QPoint(5, 5), QPoint(50, 50));
+    QTest::keyClick(&selector, Qt::Key_T);
+    QVERIFY(selector.isCountingDown());
+
+    QTest::keyClick(&selector, Qt::Key_Escape);
+    QVERIFY(!selector.isCountingDown());
+    QCOMPARE(cancelledSpy.count(), 1);
+
+    // Longer than the countdown would have run: it must not fire any more.
+    QTest::qWait(600);
+    QCOMPARE(autoSpy.count(), 0);
+    QCOMPARE(chosenSpy.count(), 0);
+}
+
+void TestRegionSelector::clickDuringCountdownReturnsToSelection()
+{
+    const QRect screenGeometry(0, 0, 400, 300);
+    const ScreenCapture capture = solidCapture(screenGeometry, 1.0, Qt::black);
+    RegionSelector selector(capture, screenGeometry, std::nullopt);
+    QSignalSpy chosenSpy(&selector, &RegionSelector::regionChosen);
+    QSignalSpy autoSpy(&selector, &RegionSelector::autocaptureRequested);
+    QSignalSpy cancelledSpy(&selector, &RegionSelector::cancelled);
+    selector.showFullScreenOnScreen();
+
+    drag(&selector, QPoint(5, 5), QPoint(50, 50));
+    QTest::keyClick(&selector, Qt::Key_T);
+    QVERIFY(selector.isCountingDown());
+
+    // A click while waiting means: redo the selection.
+    QTest::mousePress(&selector, Qt::LeftButton, Qt::NoModifier, QPoint(20, 20));
+    QVERIFY(!selector.isCountingDown());
+    QTest::mouseMove(&selector, QPoint(60, 60));
+    QTest::mouseRelease(&selector, Qt::LeftButton, Qt::NoModifier, QPoint(60, 60));
+    QVERIFY(!selector.isCountingDown());
+
+    QTest::qWait(150);
+    QCOMPARE(autoSpy.count(), 0);
+    QCOMPARE(cancelledSpy.count(), 0);
+    QCOMPARE(chosenSpy.count(), 0);
+
+    QTest::keyClick(&selector, Qt::Key_Return);
+    QCOMPARE(chosenSpy.count(), 1);
+    QCOMPARE(chosenSpy.first().at(0).toRect(), QRect(20, 20, 41, 41));
+}
+
+void TestRegionSelector::releaseStartsCountdownWhenAutocaptureEnabled()
+{
+    const QRect screenGeometry(0, 0, 400, 300);
+    const ScreenCapture capture = solidCapture(screenGeometry, 1.0, Qt::black);
+    RegionSelector selector(capture, screenGeometry, std::nullopt, 150);
+    QSignalSpy chosenSpy(&selector, &RegionSelector::regionChosen);
+    QSignalSpy autoSpy(&selector, &RegionSelector::autocaptureRequested);
+    selector.showFullScreenOnScreen();
+
+    drag(&selector, QPoint(5, 5), QPoint(50, 50));
+    QVERIFY(selector.isCountingDown());
+    QCOMPARE(chosenSpy.count(), 0);
+
+    QTRY_COMPARE_WITH_TIMEOUT(autoSpy.count(), 1, 2000);
+    QCOMPARE(autoSpy.first().at(1).value<RegionSelector::Action>(), RegionSelector::Action::Copy);
+}
+
+void TestRegionSelector::plusThenMinusEndsTheCountdownEarly()
+{
+    const QRect screenGeometry(0, 0, 400, 300);
+    const ScreenCapture capture = solidCapture(screenGeometry, 1.0, Qt::black);
+    RegionSelector selector(capture, screenGeometry, std::nullopt, 8000);
+    QSignalSpy autoSpy(&selector, &RegionSelector::autocaptureRequested);
+    selector.showFullScreenOnScreen();
+
+    drag(&selector, QPoint(5, 5), QPoint(50, 50));
+    QTest::keyClick(&selector, Qt::Key_T);
+    QVERIFY(selector.isCountingDown());
+
+    QTest::keyClick(&selector, Qt::Key_Plus);
+    QVERIFY(selector.isCountingDown());
+    // 8 s + 5 s - 3 x 5 s pushes the deadline past "now", which the controller
+    // clamps, so the countdown ends at the next tick. If neither key had an
+    // effect, the countdown would outlive this check.
+    QTest::keyClick(&selector, Qt::Key_Minus);
+    QTest::keyClick(&selector, Qt::Key_Minus);
+    QTest::keyClick(&selector, Qt::Key_Minus);
+
+    QTRY_COMPARE_WITH_TIMEOUT(autoSpy.count(), 1, 2000);
 }
 
 // Writing a file, resolving the target name, and the clipboard call.

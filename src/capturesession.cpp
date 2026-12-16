@@ -101,6 +101,19 @@ void CaptureSession::onCaptured(const ScreenCapture& capture)
         return;
     }
 
+    if (m_regrabPending) {
+        // Auto-capture: the region countdown ended, the screen was grabbed
+        // again — deliver the same region from the fresh grab.
+        m_regrabPending = false;
+        const QImage image = crop(capture, m_autocaptureRegion & capture.geometry);
+        if (image.isNull()) {
+            onCaptureFailed(tr("The re-captured region is outside the capture."));
+            return;
+        }
+        deliver(image, m_autocaptureAction);
+        return;
+    }
+
     if (m_options.mode == CaptureMode::Gui) {
         selectRegion(capture);
         return;
@@ -116,6 +129,18 @@ void CaptureSession::onCaptured(const ScreenCapture& capture)
         target = screen->geometry();
     }
     deliver(crop(capture, target & capture.geometry), RegionSelector::Action::Copy);
+}
+
+void CaptureSession::onAutocaptureRequested(const QRect& desktopRegion, RegionSelector::Action action)
+{
+    // The selector is already hidden. The compositor needs a moment to drop
+    // it from what it shows, then the screen is grabbed again.
+    m_selector->deleteLater();
+    m_selector = nullptr;
+    m_autocaptureRegion = desktopRegion;
+    m_autocaptureAction = action;
+    m_regrabPending = true;
+    QTimer::singleShot(qMax(0, m_options.settleMilliseconds), this, &CaptureSession::capture);
 }
 
 void CaptureSession::onCaptureFailed(const QString& message)
@@ -134,7 +159,10 @@ void CaptureSession::selectRegion(const ScreenCapture& capture)
         autoAccept = RegionSelector::Action::Copy;
     }
 
-    m_selector = new RegionSelector(capture, currentScreen()->geometry(), autoAccept);
+    m_selector = new RegionSelector(capture,
+                                    currentScreen()->geometry(),
+                                    autoAccept,
+                                    m_options.autocaptureMilliseconds);
     connect(m_selector, &RegionSelector::regionChosen, this, [this](const QRect& region, RegionSelector::Action action) {
         m_selector->deleteLater();
         m_selector = nullptr;
@@ -145,6 +173,10 @@ void CaptureSession::selectRegion(const ScreenCapture& capture)
         }
         deliver(image, action);
     });
+    connect(m_selector,
+            &RegionSelector::autocaptureRequested,
+            this,
+            &CaptureSession::onAutocaptureRequested);
     connect(m_selector, &RegionSelector::cancelled, this, [this] {
         m_selector->deleteLater();
         m_selector = nullptr;
