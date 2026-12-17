@@ -290,6 +290,18 @@ public:
 
     bool hasShapes() const { return !m_shapes.isEmpty(); }
 
+    // True when at least one solid-redaction shape is present; the exported
+    // image then differs from the auto-saved (unredacted) history entry.
+    bool hasRedaction() const
+    {
+        for (const Shape& shape : m_shapes) {
+            if (shape.kind == PreviewWindow::Tool::Redact) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     std::function<QString(const QPoint&)> textPrompt;
 
     QImage rendered() const
@@ -662,6 +674,24 @@ QString PreviewWindow::latestHistoryImage()
     return files.isEmpty() ? QString() : files.first().absoluteFilePath();
 }
 
+void PreviewWindow::replaceHistoryWithRedacted(const QImage& annotated)
+{
+    // If solid redaction was applied, the auto-saved history entry still holds
+    // the unredacted capture: replace it with the exported (redacted) image.
+    if (!m_canvas || !m_canvas->hasRedaction() || m_sessionHistoryPath.isEmpty()) {
+        return;
+    }
+    const QFileInfo info(m_sessionHistoryPath);
+    QFile::remove(m_sessionHistoryPath);
+    m_sessionHistoryPath = QString();
+    const QString saved =
+      saveHistoryImage(annotated, QDir(historyDir()), info.completeBaseName());
+    if (!saved.isEmpty()) {
+        m_sessionHistoryPath = saved;
+    }
+    refreshHistory();
+}
+
 void PreviewWindow::wireDefaultActions(const QString& saveTargetDir,
                                        std::function<void(const QString&)> logFn)
 {
@@ -679,6 +709,7 @@ void PreviewWindow::wireDefaultActions(const QString& saveTargetDir,
             return;
         }
         m_actionCompleted = true;
+        replaceHistoryWithRedacted(annotated);
         emitLog(tr("Copied to the clipboard."));
         confirmAndClose(tr("Copied to clipboard"));
     });
@@ -697,6 +728,7 @@ void PreviewWindow::wireDefaultActions(const QString& saveTargetDir,
                     return;
                 }
                 m_actionCompleted = true;
+                replaceHistoryWithRedacted(annotated);
                 const QString msg = tr("Saved to %1").arg(target);
                 emitLog(msg);
                 confirmAndClose(msg);

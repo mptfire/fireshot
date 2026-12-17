@@ -273,7 +273,7 @@ void ScreenGrabber::onScreenshotCallFinished(QDBusPendingCallWatcher* watcher)
 bool ScreenGrabber::isSafePortalTempFile(const QString& filePath,
                                           const QDateTime& requestStartedUtc)
 {
-    if (filePath.isEmpty()) {
+    if (filePath.isEmpty() || !requestStartedUtc.isValid()) {
         return false;
     }
     const QByteArray native = QFile::encodeName(filePath);

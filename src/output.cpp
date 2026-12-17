@@ -164,6 +164,19 @@ QImage sanitizeForExport(const QImage& image)
     if (source.colorSpace().isValid() && source.colorSpace() != QColorSpace::SRgb) {
         source.convertToColorSpace(QColorSpace::SRgb);
     }
+    // QPainter cannot paint onto indexed or 1-bit formats; convert them first so
+    // the copy can never silently come out transparent.
+    switch (source.format()) {
+    case QImage::Format_Indexed8:
+    case QImage::Format_Mono:
+    case QImage::Format_MonoLSB:
+        source = source.convertToFormat(source.hasAlphaChannel()
+                                          ? QImage::Format_ARGB32
+                                          : QImage::Format_RGB32);
+        break;
+    default:
+        break;
+    }
 
     // A freshly allocated buffer filled by QPainter (Source composition) keeps
     // the pixels exactly but carries none of the source's tEXt/iTXt metadata

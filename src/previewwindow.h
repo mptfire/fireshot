@@ -61,6 +61,7 @@ private:
     void applyTheme(bool dark);
     void onHistoryClicked(int row);
     void saveToHistory(const QImage& image);
+    void replaceHistoryWithRedacted(const QImage& annotated);
     void clearHistory();
     void refreshHistory();
     static void hardenExistingHistoryFiles(const QString& dirPath);
