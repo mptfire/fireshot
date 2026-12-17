@@ -26,6 +26,17 @@ endif()
 include(GNUInstallDirs)
 install(FILES data/org.fireshot.Fireshot.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+# The menu launcher may not search the install prefix's bin directory in its
+# PATH (a user-local install does not), so the desktop entry must point at
+# the installed binary by absolute path. Resolved at install time, so
+# `cmake --install ... --prefix ...` stays correct.
+install(CODE "
+    set(_desktop_file \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/applications/org.fireshot.Fireshot.desktop\")
+    file(READ \"\${_desktop_file}\" _desktop_content)
+    string(REPLACE \"Exec=fireshot gui\" \"Exec=\${CMAKE_INSTALL_PREFIX}/bin/fireshot gui\" _desktop_content \"\${_desktop_content}\")
+    string(REPLACE \"TryExec=fireshot\" \"TryExec=\${CMAKE_INSTALL_PREFIX}/bin/fireshot\" _desktop_content \"\${_desktop_content}\")
+    file(WRITE \"\${_desktop_file}\" \"\${_desktop_content}\")
+")
 foreach(_size 16x16 24x24 32x32 48x48 64x64 128x128 256x256)
     install(FILES assets/icons/hicolor/${_size}/apps/org.fireshot.Fireshot.png
             DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${_size}/apps)
