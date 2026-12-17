@@ -18,6 +18,8 @@ session.
 | **F0** | UX fixes: clipboard unticked by default; clipboard grace delay 300 ms; "Show preview after capture" checkbox (on by default) | 8efa550 |
 | **F6a** | **Post-capture preview window** (image + Copy / Save / Close, Ctrl+C / Ctrl+S / Esc; `--preview`) | 8efa550 |
 | **F6b (part)** | **Editor v1**: canvas + annotation tools (Arrow, Rectangle, Text, Undo/Ctrl+Z) + bottom history strip (last 30 captures, click to reopen); launcher settle fix (dialog no longer in the capture) | 2b56a5c |
+| — | History entries capped at 250 KB (PNG if it fits, else JPEG quality/size down) | (latest) |
+| **F6b must** | Editor tools: Line, Ellipse, Pencil, Marker, Pixelate; colour swatches (7); size −/+; Redo; dark editor theme; design evaluation doc | (editor v2) |
 
 ## Next (post-capture UX, researched 2026-12-17)
 
@@ -27,6 +29,8 @@ Done: F0 and F6a (8efa550).
 | ID | Feature | Note |
 |---|---|---|
 | F6b (rest) | More annotation tools: line, ellipse, marker/highlighter, pixelate/blur, numbering, colour picker | medium; on the editor canvas |
+| **F6b styles** | **Quick Styles + Theme** (Snagit reference): Quick Styles = saved tool-property presets (fill colour, outline, shadow, width) with favourites; Theme = named palette (up to 8 colours) + font + shadow toggle. Enables coloured shapes/text consistently | researched 2026-12-17 (TechSmith Quick Styles/Themes docs); design next |
+| **F9** | **Share to Blossom**: one-click upload of the edited image to a Blossom server, URL copied to clipboard (upload auth signing to design — NIP-98 / bunker) | added 2026-12-17 on owner instruction; research/design pending |
 | F6c | **Snagit-style editor** (history/library, outputs) | largest; likely out of scope for a lightweight tool |
 | M4 rest | Man page, AppStream metainfo (needs screenshot), Flatpak manifest | packaging for v0.1.0 |
 

@@ -517,6 +517,7 @@ private Q_SLOTS:
     void historyStripShowsTheCurrentCapture();
     void historyEntryStaysUnder250kb();
     void rectangleToolMarksTheRenderedImageAndUndoRemovesIt();
+    void redoRestoresAnUndoneShape();
 };
 
 void TestPreviewWindow::copyButtonRaisesCopyRequested()
@@ -621,9 +622,10 @@ void TestPreviewWindow::rectangleToolMarksTheRenderedImageAndUndoRemovesIt()
 
     auto* canvas = window.findChild<QWidget*>(QStringLiteral("canvas"));
     QVERIFY(canvas);
-    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(30, 30));
-    QTest::mouseMove(canvas, QPoint(220, 160));
-    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(220, 160));
+    const QPoint centre = canvas->rect().center();
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, centre - QPoint(60, 40));
+    QTest::mouseMove(canvas, centre + QPoint(60, 40));
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, centre + QPoint(60, 40));
 
     QVERIFY(window.renderedImage() != image);
 
@@ -631,6 +633,30 @@ void TestPreviewWindow::rectangleToolMarksTheRenderedImageAndUndoRemovesIt()
     QVERIFY(undoButton);
     QTest::mouseClick(undoButton, Qt::LeftButton);
     QCOMPARE(window.renderedImage(), image);
+}
+
+void TestPreviewWindow::redoRestoresAnUndoneShape()
+{
+    QImage image(200, 120, QImage::Format_ARGB32);
+    image.fill(Qt::black);
+    PreviewWindow window(image);
+    window.show();
+    QTest::qWait(50);
+
+    QTest::mouseClick(window.findChild<QToolButton*>(QStringLiteral("rectButton")), Qt::LeftButton);
+    auto* canvas = window.findChild<QWidget*>(QStringLiteral("canvas"));
+    QVERIFY(canvas);
+    const QPoint centre = canvas->rect().center();
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, centre - QPoint(60, 40));
+    QTest::mouseMove(canvas, centre + QPoint(60, 40));
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, centre + QPoint(60, 40));
+    QVERIFY(window.renderedImage() != image);
+
+    QTest::mouseClick(window.findChild<QToolButton*>(QStringLiteral("undoButton")), Qt::LeftButton);
+    QCOMPARE(window.renderedImage(), image);
+
+    QTest::mouseClick(window.findChild<QToolButton*>(QStringLiteral("redoButton")), Qt::LeftButton);
+    QVERIFY(window.renderedImage() != image);
 }
 
 // One main for all test classes; QTEST_MAIN would define it more than once.

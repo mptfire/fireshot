@@ -7,30 +7,47 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFont>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QKeySequence>
+#include <QLabel>
+#include <QLineF>
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPolygonF>
 #include <QPushButton>
 #include <QScreen>
 #include <QStandardPaths>
 #include <QToolButton>
 #include <QVBoxLayout>
 
-#include <functional>
-
 #include <cmath>
+#include <functional>
 
 namespace {
 constexpr int DefaultHistory = 30;
 // History entries are capped at 250 KB: PNG when it fits, otherwise JPEG
 // (quality lowered, then the image scaled down) until it fits.
 constexpr qint64 HistoryMaxBytes = 250 * 1024;
-const QColor AnnotationColor(255, 106, 61);
+// Thickness multipliers, smallest first.
+constexpr qreal ThicknessSteps[] = { 0.5, 1.0, 1.5, 2.0, 3.0, 4.0 };
+constexpr int ThicknessStepCount = int(sizeof(ThicknessSteps) / sizeof(ThicknessSteps[0]));
+
+struct Swatch
+{
+    const char* objectName;
+    QRgb rgb;
+};
+
+constexpr Swatch Swatches[] = {
+    { "colorAccent", 0xFFFF6A3D }, { "colorRed", 0xFFE5484D },  { "colorYellow", 0xFFFFD60A },
+    { "colorGreen", 0xFF30A46C },  { "colorBlue", 0xFF3E63DD }, { "colorWhite", 0xFFFFFFFF },
+    { "colorBlack", 0xFF111111 },
+};
 
 QString historyDir()
 {
@@ -98,7 +115,7 @@ QRectF fitRect(const QSize& imageSize, const QSize& widgetSize)
                   fitted.height());
 }
 
-qreal penWidthFor(const QImage& image)
+qreal basePenWidth(const QImage& image)
 {
     return qMax<qreal>(2.0, image.width() / 400.0);
 }
@@ -106,46 +123,91 @@ qreal penWidthFor(const QImage& image)
 struct Shape
 {
     PreviewWindow::Tool kind = PreviewWindow::Tool::None;
-    QPointF a;
-    QPointF b;
+    QVector<QPointF> points;
     QString text;
+    QColor color = Qt::white;
+    qreal width = 4.0;
 };
+
+bool isFreehand(PreviewWindow::Tool tool)
+{
+    return tool == PreviewWindow::Tool::Pencil || tool == PreviewWindow::Tool::Marker;
+}
 
 void paintShape(QPainter& painter, const Shape& shape, const QImage& image)
 {
-    const qreal penWidth = penWidthFor(image);
-    painter.setPen(QPen(AnnotationColor, penWidth, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    if (shape.points.isEmpty()) {
+        return;
+    }
+    const QPointF first = shape.points.first();
+    const QPointF last = shape.points.last();
+
+    if (shape.kind == PreviewWindow::Tool::Text) {
+        QFont font = painter.font();
+        font.setPixelSize(qMax(12, int(image.height() / 22)));
+        font.setBold(true);
+        painter.setFont(font);
+        painter.setPen(shape.color);
+        painter.drawText(first, shape.text);
+        return;
+    }
+
+    if (shape.kind == PreviewWindow::Tool::Pixelate) {
+        const QRect area = QRectF(first, last).normalized().toRect().intersected(image.rect());
+        if (area.isEmpty()) {
+            return;
+        }
+        const int block = qMax(6, image.width() / 120);
+        const QImage small = image.copy(area).scaled(qMax(1, area.width() / block),
+                                                     qMax(1, area.height() / block),
+                                                     Qt::IgnoreAspectRatio,
+                                                     Qt::FastTransformation);
+        painter.drawImage(area.topLeft(), small.scaled(area.size(), Qt::IgnoreAspectRatio, Qt::FastTransformation));
+        return;
+    }
+
+    QColor penColor = shape.color;
+    qreal penWidth = shape.width;
+    if (shape.kind == PreviewWindow::Tool::Marker) {
+        penColor.setAlpha(110);
+        penWidth = shape.width * 2.5;
+    }
+    painter.setPen(QPen(penColor, penWidth, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     painter.setBrush(Qt::NoBrush);
 
     switch (shape.kind) {
-    case PreviewWindow::Tool::Rectangle:
-        painter.drawRect(QRectF(shape.a, shape.b).normalized());
+    case PreviewWindow::Tool::Line:
+        painter.drawLine(first, last);
         break;
     case PreviewWindow::Tool::Arrow: {
-        painter.drawLine(shape.a, shape.b);
-        const QLineF line(shape.a, shape.b);
+        painter.drawLine(first, last);
+        const QLineF line(first, last);
         if (line.length() > 0.5) {
             const qreal head = qMax<qreal>(6.0, 6.0 * penWidth);
             const qreal angle = std::atan2(-line.dy(), line.dx());
             const qreal spread = 0.45;
             const QPointF left =
-              shape.b - QPointF(std::cos(angle - spread), -std::sin(angle - spread)) * head;
+              last - QPointF(std::cos(angle - spread), -std::sin(angle - spread)) * head;
             const QPointF right =
-              shape.b - QPointF(std::cos(angle + spread), -std::sin(angle + spread)) * head;
-            painter.drawLine(shape.b, left);
-            painter.drawLine(shape.b, right);
+              last - QPointF(std::cos(angle + spread), -std::sin(angle + spread)) * head;
+            painter.drawLine(last, left);
+            painter.drawLine(last, right);
         }
         break;
     }
-    case PreviewWindow::Tool::Text: {
-        QFont font = painter.font();
-        font.setPixelSize(qMax(12, int(image.height() / 22)));
-        font.setBold(true);
-        painter.setFont(font);
-        painter.drawText(shape.a, shape.text);
+    case PreviewWindow::Tool::Rectangle:
+        painter.drawRect(QRectF(first, last).normalized());
         break;
-    }
-    case PreviewWindow::Tool::None:
+    case PreviewWindow::Tool::Ellipse:
+        painter.drawEllipse(QRectF(first, last).normalized());
+        break;
+    case PreviewWindow::Tool::Pencil:
+    case PreviewWindow::Tool::Marker:
+        if (shape.points.size() >= 2) {
+            painter.drawPolyline(QPolygonF(shape.points));
+        }
+        break;
+    default:
         break;
     }
 }
@@ -166,6 +228,8 @@ public:
     void setImage(const QImage& image)
     {
         m_image = image;
+        m_shapes.clear();
+        m_redo.clear();
         update();
     }
 
@@ -177,10 +241,25 @@ public:
         setCursor(tool == PreviewWindow::Tool::None ? Qt::ArrowCursor : Qt::CrossCursor);
     }
 
+    void setColor(const QColor& color) { m_color = color; }
+
+    void setThicknessIndex(int index)
+    {
+        m_thicknessIndex = qBound(0, index, ThicknessStepCount - 1);
+    }
+
     void undo()
     {
         if (!m_shapes.isEmpty()) {
-            m_shapes.removeLast();
+            m_redo.append(m_shapes.takeLast());
+            update();
+        }
+    }
+
+    void redo()
+    {
+        if (!m_redo.isEmpty()) {
+            m_shapes.append(m_redo.takeLast());
             update();
         }
     }
@@ -236,20 +315,35 @@ protected:
             QWidget::mousePressEvent(event);
             return;
         }
-        const QPointF point = toImage(event->position());
         if (!fitRect(m_image.size(), size()).contains(event->position())) {
             QWidget::mousePressEvent(event);
             return;
         }
-        m_draft = Shape{ m_tool, point, point, QString() };
+        m_draft = Shape{};
+        m_draft.kind = m_tool;
+        m_draft.points = { toImage(event->position()) };
+        m_draft.color = m_color;
+        m_draft.width = basePenWidth(m_image) * ThicknessSteps[m_thicknessIndex];
         m_drawing = true;
         update();
     }
 
     void mouseMoveEvent(QMouseEvent* event) override
     {
-        if (m_drawing) {
-            m_draft.b = toImage(event->position());
+        if (!m_drawing) {
+            return;
+        }
+        const QPointF point = toImage(event->position());
+        if (isFreehand(m_tool)) {
+            if ((point - m_draft.points.last()).manhattanLength() >= 1.5) {
+                m_draft.points.append(point);
+                update();
+            }
+        } else if (m_draft.points.size() == 1) {
+            m_draft.points.append(point);
+            update();
+        } else {
+            m_draft.points[1] = point;
             update();
         }
     }
@@ -260,23 +354,40 @@ protected:
             return;
         }
         m_drawing = false;
-        m_draft.b = toImage(event->position());
+        const QPointF point = toImage(event->position());
+        if (isFreehand(m_tool)) {
+            m_draft.points.append(point);
+        } else if (m_draft.points.size() == 1) {
+            m_draft.points.append(point);
+        } else {
+            m_draft.points[1] = point;
+        }
 
         if (m_tool == PreviewWindow::Tool::Text) {
             if (textPrompt) {
                 const QString text = textPrompt(QPoint());
                 if (!text.isEmpty()) {
                     m_draft.text = text;
-                    m_shapes.append(m_draft);
+                    commit(m_draft);
                 }
             }
-        } else if ((m_draft.b - m_draft.a).manhattanLength() > 4) {
-            m_shapes.append(m_draft);
+        } else if (isFreehand(m_tool)) {
+            if (m_draft.points.size() >= 2) {
+                commit(m_draft);
+            }
+        } else if ((m_draft.points.last() - m_draft.points.first()).manhattanLength() > 4) {
+            commit(m_draft);
         }
         update();
     }
 
 private:
+    void commit(const Shape& shape)
+    {
+        m_shapes.append(shape);
+        m_redo.clear();
+    }
+
     QPointF toImage(const QPointF& widgetPoint) const
     {
         const QRectF target = fitRect(m_image.size(), size());
@@ -287,16 +398,30 @@ private:
 
     QImage m_image;
     QVector<Shape> m_shapes;
+    QVector<Shape> m_redo;
     Shape m_draft;
     bool m_drawing = false;
     PreviewWindow::Tool m_tool = PreviewWindow::Tool::None;
+    QColor m_color = QColor(255, 106, 61);
+    int m_thicknessIndex = 1;
 };
 
 PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
   : QDialog(parent)
 {
     setWindowTitle(tr("Fireshot — editor"));
-    resize(900, 680);
+    resize(980, 720);
+
+    // Dark editor theme matching the brand palette.
+    setStyleSheet(QStringLiteral(
+      "QDialog { background: #1c1815; color: #f2ece7; }"
+      "QLabel { color: #b8aca3; }"
+      "QToolButton, QPushButton { background: #2a2320; color: #f2ece7; border: 1px solid #4a3d35;"
+      " border-radius: 6px; padding: 4px 8px; }"
+      "QToolButton:hover, QPushButton:hover { border-color: #ff6a3d; }"
+      "QToolButton:checked { background: #ff6a3d; color: #1a0e08; border-color: #ff6a3d; }"
+      "QPushButton#copyButton { background: #ff6a3d; color: #1a0e08; font-weight: 700; }"
+      "QListWidget { background: #241d19; border: 1px solid #332a24; }"));
 
     m_canvas = new CanvasView(this);
     m_canvas->setImage(image);
@@ -304,38 +429,48 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
         return QInputDialog::getText(this, tr("Add text"), tr("Text:"));
     };
 
-    auto* arrowButton = new QToolButton(this);
-    arrowButton->setObjectName(QStringLiteral("arrowButton"));
-    arrowButton->setText(tr("Arrow"));
-    arrowButton->setCheckable(true);
-    connect(arrowButton, &QToolButton::clicked, this, [this, arrowButton] {
-        setTool(arrowButton->isChecked() ? Tool::Arrow : Tool::None);
-    });
+    struct ToolDef
+    {
+        Tool tool;
+        const char* objectName;
+        const char* label;
+    };
+    const ToolDef toolDefs[] = {
+        { Tool::Arrow, "arrowButton", "Arrow" },       { Tool::Line, "lineButton", "Line" },
+        { Tool::Rectangle, "rectButton", "Rectangle" },{ Tool::Ellipse, "ellipseButton", "Ellipse" },
+        { Tool::Pencil, "pencilButton", "Pencil" },    { Tool::Marker, "markerButton", "Marker" },
+        { Tool::Text, "textButton", "Text" },          { Tool::Pixelate, "pixelateButton", "Pixelate" },
+    };
 
-    auto* rectButton = new QToolButton(this);
-    rectButton->setObjectName(QStringLiteral("rectButton"));
-    rectButton->setText(tr("Rectangle"));
-    rectButton->setCheckable(true);
-    connect(rectButton, &QToolButton::clicked, this, [this, rectButton] {
-        setTool(rectButton->isChecked() ? Tool::Rectangle : Tool::None);
-    });
-
-    auto* textButton = new QToolButton(this);
-    textButton->setObjectName(QStringLiteral("textButton"));
-    textButton->setText(tr("Text"));
-    textButton->setCheckable(true);
-    connect(textButton, &QToolButton::clicked, this, [this, textButton] {
-        setTool(textButton->isChecked() ? Tool::Text : Tool::None);
-    });
-
-    m_toolButtons = { arrowButton, rectButton, textButton };
+    auto* toolsRow = new QHBoxLayout;
+    for (const ToolDef& def : toolDefs) {
+        auto* button = new QToolButton(this);
+        button->setObjectName(QString::fromLatin1(def.objectName));
+        button->setText(tr(def.label));
+        button->setCheckable(true);
+        const Tool tool = def.tool;
+        connect(button, &QToolButton::clicked, this, [this, button, tool] {
+            setTool(button->isChecked() ? tool : Tool::None);
+        });
+        m_toolButtons.append(button);
+        m_toolOrder.append(tool);
+        toolsRow->addWidget(button);
+    }
+    toolsRow->addSpacing(8);
 
     auto* undoButton = new QToolButton(this);
     undoButton->setObjectName(QStringLiteral("undoButton"));
     undoButton->setText(tr("Undo"));
-    connect(undoButton, &QToolButton::clicked, this, [this] {
-        m_canvas->undo();
-    });
+    connect(undoButton, &QToolButton::clicked, this, [this] { m_canvas->undo(); });
+    toolsRow->addWidget(undoButton);
+
+    auto* redoButton = new QToolButton(this);
+    redoButton->setObjectName(QStringLiteral("redoButton"));
+    redoButton->setText(tr("Redo"));
+    connect(redoButton, &QToolButton::clicked, this, [this] { m_canvas->redo(); });
+    toolsRow->addWidget(redoButton);
+
+    toolsRow->addStretch();
 
     auto* copyButton = new QPushButton(tr("Copy"), this);
     copyButton->setObjectName(QStringLiteral("copyButton"));
@@ -353,15 +488,42 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
     closeButton->setToolTip(tr("Discard (Escape)"));
     connect(closeButton, &QPushButton::clicked, this, &QDialog::reject);
 
-    auto* tools = new QHBoxLayout;
-    tools->addWidget(arrowButton);
-    tools->addWidget(rectButton);
-    tools->addWidget(textButton);
-    tools->addWidget(undoButton);
-    tools->addStretch();
-    tools->addWidget(closeButton);
-    tools->addWidget(saveButton);
-    tools->addWidget(copyButton);
+    toolsRow->addWidget(closeButton);
+    toolsRow->addWidget(saveButton);
+    toolsRow->addWidget(copyButton);
+
+    // Options row: colour swatches + thickness.
+    auto* optionsRow = new QHBoxLayout;
+    optionsRow->addWidget(new QLabel(tr("Colour:"), this));
+    for (const Swatch& swatch : Swatches) {
+        auto* button = new QToolButton(this);
+        button->setObjectName(QString::fromLatin1(swatch.objectName));
+        button->setCheckable(true);
+        button->setFixedSize(24, 24);
+        const QColor color(swatch.rgb);
+        button->setStyleSheet(QStringLiteral(
+          "QToolButton { background: %1; border: 2px solid #4a3d35; border-radius: 4px; padding: 0; }"
+          "QToolButton:checked { border: 2px solid #f2ece7; }").arg(color.name()));
+        connect(button, &QToolButton::clicked, this, [this, color] { setColor(color); });
+        m_colorButtons.append(button);
+        optionsRow->addWidget(button);
+    }
+    optionsRow->addSpacing(16);
+    optionsRow->addWidget(new QLabel(tr("Size:"), this));
+    auto* smaller = new QToolButton(this);
+    smaller->setObjectName(QStringLiteral("thicknessDown"));
+    smaller->setText(QStringLiteral("−"));
+    connect(smaller, &QToolButton::clicked, this, [this] { stepThickness(-1); });
+    optionsRow->addWidget(smaller);
+    m_sizeLabel = new QLabel(QStringLiteral("1.0"), this);
+    m_sizeLabel->setObjectName(QStringLiteral("thicknessLabel"));
+    optionsRow->addWidget(m_sizeLabel);
+    auto* bigger = new QToolButton(this);
+    bigger->setObjectName(QStringLiteral("thicknessUp"));
+    bigger->setText(QStringLiteral("+"));
+    connect(bigger, &QToolButton::clicked, this, [this] { stepThickness(1); });
+    optionsRow->addWidget(bigger);
+    optionsRow->addStretch();
 
     m_history = new QListWidget(this);
     m_history->setObjectName(QStringLiteral("historyList"));
@@ -375,9 +537,13 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
     connect(m_history, &QListWidget::currentRowChanged, this, &PreviewWindow::onHistoryClicked);
 
     auto* layout = new QVBoxLayout(this);
-    layout->addLayout(tools);
+    layout->addLayout(toolsRow);
+    layout->addLayout(optionsRow);
     layout->addWidget(m_canvas, 1);
     layout->addWidget(m_history);
+
+    // Defaults: accent colour, thickness 1.0.
+    setColor(QColor(Swatches[0].rgb));
 
     saveToHistory(image);
     refreshHistory();
@@ -391,12 +557,29 @@ QImage PreviewWindow::renderedImage() const
 void PreviewWindow::setTool(Tool tool)
 {
     m_canvas->setTool(tool);
-    static const QVector<Tool> tools = { Tool::Arrow, Tool::Rectangle, Tool::Text };
-    for (int i = 0; i < m_toolButtons.size() && i < tools.size(); ++i) {
-        // Clicking the active tool again turns it off.
-        const bool active = tools.at(i) == tool;
-        m_toolButtons.at(i)->setChecked(active);
+    for (int i = 0; i < m_toolButtons.size(); ++i) {
+        m_toolButtons.at(i)->setChecked(m_toolOrder.at(i) == tool);
     }
+}
+
+void PreviewWindow::setColor(const QColor& color)
+{
+    m_canvas->setColor(color);
+    setColorChecked(color);
+}
+
+void PreviewWindow::setColorChecked(const QColor& color)
+{
+    for (int i = 0; i < m_colorButtons.size(); ++i) {
+        m_colorButtons.at(i)->setChecked(QColor(Swatches[i].rgb) == color);
+    }
+}
+
+void PreviewWindow::stepThickness(int direction)
+{
+    m_thicknessIndex = qBound(0, m_thicknessIndex + direction, ThicknessStepCount - 1);
+    m_canvas->setThicknessIndex(m_thicknessIndex);
+    m_sizeLabel->setText(QString::number(ThicknessSteps[m_thicknessIndex], 'f', 1));
 }
 
 void PreviewWindow::saveToHistory(const QImage& image)
@@ -468,6 +651,11 @@ void PreviewWindow::keyPressEvent(QKeyEvent* event)
     }
     if (event->matches(QKeySequence::Undo)) {
         m_canvas->undo();
+        event->accept();
+        return;
+    }
+    if (event->matches(QKeySequence::Redo)) {
+        m_canvas->redo();
         event->accept();
         return;
     }

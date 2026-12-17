@@ -1,30 +1,29 @@
 #ifndef FIRESHOT_PREVIEWWINDOW_H
 #define FIRESHOT_PREVIEWWINDOW_H
 
+#include <QColor>
 #include <QDialog>
 #include <QImage>
-
-#include <functional>
+#include <QList>
 
 class QKeyEvent;
+class QLabel;
 class QListWidget;
-class QPushButton;
 class QToolButton;
 
-// Canvas widget inside the preview window. Declared here so PreviewWindow
-// can hold the pointer; defined in previewwindow.cpp.
 class CanvasView;
 
-// Post-capture editor: shows the capture on a canvas with a small annotation
-// toolbar (arrow, rectangle, text, undo) and a strip of previous captures
-// along the bottom that can be clicked to reopen. Copy hands the annotated
-// image to the clipboard and closes; Save writes it to the pictures folder;
-// Escape or the window close button rejects the dialog (discard).
+// Post-capture editor: canvas with annotation tools (arrow, line, rectangle,
+// ellipse, pencil, marker, text, pixelate), colour swatches, thickness
+// control and undo/redo; a strip of previous captures along the bottom that
+// can be clicked to reopen. Copy hands the annotated image to the clipboard
+// and closes; Save writes it to the pictures folder; Escape or the close
+// button rejects the dialog (discard).
 class PreviewWindow : public QDialog
 {
     Q_OBJECT
 public:
-    enum class Tool { None, Arrow, Rectangle, Text };
+    enum class Tool { None, Arrow, Line, Rectangle, Ellipse, Pencil, Marker, Text, Pixelate };
 
     explicit PreviewWindow(const QImage& image, QWidget* parent = nullptr);
 
@@ -40,6 +39,9 @@ protected:
 
 private:
     void setTool(Tool tool);
+    void setColor(const QColor& color);
+    void setColorChecked(const QColor& color);
+    void stepThickness(int direction);
     void onHistoryClicked(int row);
     void saveToHistory(const QImage& image);
     void refreshHistory();
@@ -47,6 +49,10 @@ private:
     CanvasView* m_canvas = nullptr;
     QListWidget* m_history = nullptr;
     QList<QToolButton*> m_toolButtons;
+    QList<Tool> m_toolOrder;
+    QList<QToolButton*> m_colorButtons;
+    QLabel* m_sizeLabel = nullptr;
+    int m_thicknessIndex = 1;
 };
 
 #endif
