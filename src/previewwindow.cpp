@@ -12,6 +12,7 @@
 #include <QFont>
 #include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QImageReader>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QKeySequence>
@@ -69,6 +70,9 @@ QString saveHistoryImage(const QImage& image, const QDir& dir, const QString& ba
         if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) {
             return QString();
         }
+        file.close();
+        // Captures may hold private screen content: owner read/write only.
+        QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
         return path;
     };
 
@@ -296,7 +300,16 @@ protected:
             return;
         }
         const QRectF target = fitRect(m_image.size(), size());
-        painter.drawImage(target, m_image);
+        // Scaling a large capture on every repaint is expensive; cache the
+        // scaled pixmap for the current size and image.
+        const QSize targetSize = target.size().toSize();
+        if (m_scaled.isNull() || m_scaledSize != targetSize || m_scaledKey != m_image.cacheKey()) {
+            m_scaled = QPixmap::fromImage(
+              m_image.scaled(targetSize, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+            m_scaledSize = targetSize;
+            m_scaledKey = m_image.cacheKey();
+        }
+        painter.drawPixmap(target.topLeft(), m_scaled);
 
         // Shapes are stored in image coordinates; paint them scaled.
         const qreal scale = target.width() / m_image.width();
@@ -407,6 +420,9 @@ private:
     }
 
     QImage m_image;
+    QPixmap m_scaled;        // cached scaled copy of m_image for the canvas size
+    QSize m_scaledSize;
+    qint64 m_scaledKey = -1;
     QVector<Shape> m_shapes;
     QVector<Shape> m_redo;
     Shape m_draft;
@@ -673,6 +689,9 @@ void PreviewWindow::saveToHistory(const QImage& image)
     if (!dir.mkpath(QStringLiteral("."))) {
         return;
     }
+    // Keep the history directory private to the user as well.
+    QFile::setPermissions(dir.absolutePath(),
+                         QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
     const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss-zzz"));
     if (saveHistoryImage(image, dir, QStringLiteral("fireshot_%1").arg(stamp)).isEmpty()) {
         return;
@@ -698,7 +717,15 @@ void PreviewWindow::refreshHistory()
       QDir::Files,
       QDir::Time);
     for (const QFileInfo& info : files) {
-        const QImage thumb(info.absoluteFilePath());
+        // Decode the thumbnail at the strip's icon size instead of loading the
+        // full capture into memory.
+        QImageReader reader(info.absoluteFilePath());
+        reader.setAutoTransform(true);
+        const QSize original = reader.size();
+        if (original.isValid()) {
+            reader.setScaledSize(original.scaled(QSize(96, 64), Qt::KeepAspectRatio));
+        }
+        const QImage thumb = reader.read();
         if (thumb.isNull()) {
             continue;
         }

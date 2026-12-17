@@ -244,14 +244,17 @@ void ScreenGrabber::onPortalResponse(uint response, const QVariantMap& results)
         return;
     }
 
-    const QString file = QUrl(results.value(QStringLiteral("uri")).toString()).toLocalFile();
+    const QUrl source(results.value(QStringLiteral("uri")).toString());
+    const QString file = source.isLocalFile() ? source.toLocalFile() : QString();
     QImage image(file);
-    // The portal leaves the image for the caller to remove.
-    QFile::remove(file);
-
     if (image.isNull()) {
         emit failed(tr("The screenshot portal returned an image that could not be read."));
         return;
+    }
+    // The portal leaves the image for the caller to remove; remove it only now
+    // that it was read successfully, so an unexpected URI cannot delete a file.
+    if (!file.isEmpty()) {
+        QFile::remove(file);
     }
 
     ScreenCapture capture;
