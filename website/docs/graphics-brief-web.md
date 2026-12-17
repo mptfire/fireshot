@@ -1,6 +1,10 @@
 # Graphics brief — Fireshot websites (landing + download)
 
-**Status: active.** Target: the two public sites built in this repo —
+**Status: DELIVERED and integrated (d60fe4e, 2026-12-17).** The graphics
+agent's `fireshot-website-assets.zip` validated against this brief (6 SVGs,
+favicon 16/32/48 + .ico, two 1200x630 og cards) and is imported under
+`website/assets-src/` and wired into all three sites. Badge-in-action.png
+(optional) was not delivered.
 `website/landing/` (fireshot.mptfire.de) and `website/download/`
 (getfireshot.mptfire.de). Staging reuses the landing assets; no separate
 work needed. Deliver files only — the dev wires HTML/CSS.
