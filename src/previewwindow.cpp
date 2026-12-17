@@ -310,6 +310,12 @@ protected:
             paintShape(painter, m_draft, m_image);
         }
         painter.restore();
+
+        // Firm border around the image area so the capture is clearly
+        // distinguished from the editor background.
+        painter.setPen(QPen(QColor(255, 106, 61), 2));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRect(target.adjusted(-1, -1, 1, 1));
     }
 
     void mousePressEvent(QMouseEvent* event) override
@@ -414,7 +420,9 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
   : QDialog(parent)
 {
     setWindowTitle(tr("Fireshot — editor"));
-    resize(1100, 760);
+    // Fixed size: the editor window stays the same for every capture size;
+    // the image is scaled to fit inside the canvas.
+    setFixedSize(1100, 760);
 
     // Light theme is the default; the Dark theme tick box switches at runtime.
     applyTheme(false);

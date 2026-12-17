@@ -545,6 +545,7 @@ private Q_SLOTS:
     void redoRestoresAnUndoneShape();
     void autoCloseCheckboxGatesClosing();
     void themeToggleDefaultsToLightAndSwitches();
+    void editorWindowHasFixedSize();
 };
 
 void TestPreviewWindow::copyButtonRaisesCopyRequested()
@@ -660,6 +661,17 @@ void TestPreviewWindow::rectangleToolMarksTheRenderedImageAndUndoRemovesIt()
     QVERIFY(undoButton);
     QTest::mouseClick(undoButton, Qt::LeftButton);
     QCOMPARE(window.renderedImage(), image);
+}
+
+void TestPreviewWindow::editorWindowHasFixedSize()
+{
+    QImage image(60, 40, QImage::Format_ARGB32);
+    image.fill(Qt::gray);
+    PreviewWindow window(image);
+    window.show();
+    // Same window size for any capture size: min == max == fixed.
+    QCOMPARE(window.minimumSize(), window.maximumSize());
+    QCOMPARE(window.size(), QSize(1100, 760));
 }
 
 void TestPreviewWindow::themeToggleDefaultsToLightAndSwitches()
