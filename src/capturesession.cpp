@@ -49,6 +49,21 @@ CaptureSession::CaptureSession(const CaptureOptions& options, QObject* parent)
 {
 }
 
+CaptureSession::~CaptureSession()
+{
+    if (m_grabber) {
+        delete m_grabber;
+    }
+    if (m_badge) {
+        m_badge->close();
+        delete m_badge;
+    }
+    if (m_selector) {
+        m_selector->close();
+        delete m_selector;
+    }
+}
+
 void CaptureSession::start()
 {
     if (m_options.delayMilliseconds <= 0) {
@@ -83,9 +98,14 @@ void CaptureSession::captureAfterSettle()
 
 void CaptureSession::capture()
 {
-    auto* grabber = new ScreenGrabber(this);
-    connect(grabber, &ScreenGrabber::finished, this, &CaptureSession::onCaptured);
-    connect(grabber, &ScreenGrabber::failed, this, &CaptureSession::onCaptureFailed);
+    if (m_grabber) {
+        m_grabber->disconnect(this);
+        m_grabber->deleteLater();
+        m_grabber = nullptr;
+    }
+    m_grabber = new ScreenGrabber(this, CaptureTimeoutMs);
+    connect(m_grabber, &ScreenGrabber::finished, this, &CaptureSession::onCaptured);
+    connect(m_grabber, &ScreenGrabber::failed, this, &CaptureSession::onCaptureFailed);
 
     // An F2 re-grab runs capture() twice on the same session: the previous
     // watchdog must go, or timers leak and double-fire.
@@ -97,17 +117,24 @@ void CaptureSession::capture()
     m_captureWatchdog = new QTimer(this);
     m_captureWatchdog->setSingleShot(true);
     connect(m_captureWatchdog, &QTimer::timeout, this, [this] {
+        if (m_grabber) {
+            delete m_grabber; // ~ScreenGrabber sends Request.Close()
+        }
         onCaptureFailed(tr("The screen capture did not complete in time."));
     });
     m_captureWatchdog->start(CaptureTimeoutMs);
 
-    grabber->grabAll();
+    m_grabber->grabAll();
 }
 
 void CaptureSession::onCaptured(const ScreenCapture& capture)
 {
     if (m_captureWatchdog) {
         m_captureWatchdog->stop();
+    }
+    if (m_grabber) {
+        m_grabber->deleteLater();
+        m_grabber = nullptr;
     }
     if (capture.isNull()) {
         onCaptureFailed(tr("The screen capture is empty."));
@@ -158,6 +185,10 @@ void CaptureSession::onAutocaptureRequested(const QRect& desktopRegion, RegionSe
 
 void CaptureSession::onCaptureFailed(const QString& message)
 {
+    if (m_grabber) {
+        m_grabber->deleteLater();
+        m_grabber = nullptr;
+    }
     report(message);
     finish(ExitFailure);
 }
@@ -173,8 +204,13 @@ void CaptureSession::selectRegion(const ScreenCapture& capture)
         autoAccept = RegionSelector::Action::Copy;
     }
 
+    QScreen* screen = currentScreen();
+    if (!screen) {
+        onCaptureFailed(tr("No active screen is available for region selection."));
+        return;
+    }
     m_selector = new RegionSelector(capture,
-                                    currentScreen()->geometry(),
+                                    screen->geometry(),
                                     autoAccept,
                                     m_options.autocaptureMilliseconds);
     connect(m_selector, &RegionSelector::regionChosen, this, [this](const QRect& region, RegionSelector::Action action) {
@@ -219,8 +255,8 @@ void CaptureSession::deliver(const QImage& image, RegionSelector::Action action)
     if (save) {
         const QString requested =
           m_options.savePath.isEmpty() ? Output::defaultDirectory() : m_options.savePath;
-        const QString target = Output::targetFilePath(requested, &error);
-        if (target.isEmpty() || !Output::writeToPath(image, target, &error)) {
+        const QString target = Output::writeUniquePng(image, requested, &error);
+        if (target.isEmpty()) {
             ok = false;
         } else {
             report(tr("Saved to %1").arg(target));
@@ -250,32 +286,11 @@ void CaptureSession::deliver(const QImage& image, RegionSelector::Action action)
 
 void CaptureSession::showPreview(const QImage& image)
 {
-    auto* preview = new PreviewWindow(image);
+    auto* preview = new PreviewWindow(image, nullptr, m_options.recordHistory);
     preview->setAttribute(Qt::WA_DeleteOnClose);
+    preview->wireDefaultActions(m_options.savePath, [](const QString& msg) { report(msg); });
 
-    connect(preview, &PreviewWindow::copyRequested, this, [this, preview](const QImage& annotated) {
-        QString error;
-        if (!Output::copyToClipboard(annotated, &error)) {
-            report(error);
-            return;
-        }
-        report(tr("Copied to the clipboard."));
-        // Confirmation text; closes after it when "Close after Copy/Save" is
-        // ticked, stays open when it is not.
-        preview->confirmAndClose(tr("Copied to clipboard"));
-    });
-    connect(preview, &PreviewWindow::saveRequested, this, [this, preview](const QImage& annotated) {
-        QString error;
-        const QString target = Output::targetFilePath(Output::defaultDirectory(), &error);
-        if (target.isEmpty() || !Output::writeToPath(annotated, target, &error)) {
-            report(error);
-            return;
-        }
-        report(tr("Saved to %1").arg(target));
-        preview->confirmAndClose(tr("Saved to %1").arg(target));
-    });
     connect(preview, &QDialog::accepted, this, [this] { finish(ExitSuccess); });
-    // Closing the window or pressing Escape is a discard.
     connect(preview, &QDialog::rejected, this, [this] {
         report(tr("Capture discarded."));
         finish(ExitCancelled);

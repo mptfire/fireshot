@@ -60,3 +60,43 @@ helper; `previewwindow.cpp` ~700 lines could split CanvasView out.
 Recommended: yes — independent review of (a) the portal D-Bus reply path,
 (b) the privacy model of the history store, (c) the CLI/editor wiring
 duplication. The audit can be a scoped review, no full workflow needed.
+
+---
+
+## Senior-dev review round (2026-12-17) — Conditional Hold findings fixed
+
+The senior dev reviewed 959f9fc and returned 10 findings (F-01…F-10). All applied:
+
+- F-01: PreviewWindow `recordHistory` param (default true); `fireshot editor` opens with
+  recordHistory=false; Discard (Escape/Close) deletes the just-saved history file;
+  Clear history button added.
+- F-02: portal temp file only removed when `isSafePortalTempFile()` proves: regular file,
+  owned by us, not a symlink, fresh (>= request start -2s), inside temp/runtime/cache (not
+  /doc) or a fresh "Screenshot*" in Pictures. Local-file URI with empty/localhost host only.
+- F-03: atomic private file creation (`open(O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC, 0600)` +
+  fchmod on fd) for history and exports; `ensurePrivateDirectory` (0700, ownership check);
+  existing history files hardened (0600) at startup/refresh; `writeUniquePng` removes the
+  targetFilePath→open TOCTOU race; empty path rejected.
+- F-04: solid opaque **Redact** tool; Pixelate now uses a 12px min block + smooth downscale
+  and tooltip says to use Redact for secrets.
+- F-05: CountdownBadge holds `QPointer<CountdownController>`, closes on destroyed, guards
+  null; `placeOn(nullptr)` safe; CaptureSession destructor cleans badge/selector/grabber;
+  currentScreen() null guard; CountdownController::extend uses qint64 arithmetic (no overflow).
+- F-06: portal timeout aligned (180 s default, passed from CaptureSession); re-subscribe if
+  the portal returns a different valid handle path; `!m_portalPending` guard on the async
+  reply; destructor sends Request.Close; `usesPortal()` only for wayland*; token 64-bit.
+- F-07: exports are sanitized: tEXt/iTXt stripped via a clean QPainter-copied buffer (Qt 6.11
+  does not remove text keys via setText("")), ICC converted to sRGB where needed.
+- F-08: shared `PreviewWindow::wireDefaultActions(saveTargetDir, logFn)` used by CaptureSession
+  (now honours m_options.savePath) and `fireshot editor` (no history clone, raise/activateWindow,
+  stderr log); errors shown in the status label; single close timer (no stacking).
+- F-09: CMake hardening flags (-Wpedantic -Wformat=2 -Wformat-security -fstack-protector-strong
+  -fstack-clash-protection, _FORTIFY_SOURCE=2, -Wl,-z,relro,-z,now); test XDG_DATA_HOME is
+  now ${CMAKE_CURRENT_BINARY_DIR}/test-data.
+- F-10: saveHistoryImage checks encoder results and never shrinks below 16px; toImage guards
+  zero width; capture() replaces the previous ScreenGrabber; `crop()` uses QPixmap::copy before
+  toImage; `--no-history` option added.
+
+New tests: writeUniquePngCreatesPrivateFileAndNumbers, writeUniquePngDoesNotFollowSymlink,
+sanitizeForExportStripsText, discardDeletesTheHistoryEntry, recordHistoryFalseAddsNothing,
+redactPaintsSolidBlack, closesWhenControllerIsDestroyed.

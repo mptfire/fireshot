@@ -6,24 +6,27 @@
 #include <QDBusObjectPath>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QImageReader>
 #include <QPainter>
 #include <QRandomGenerator>
 #include <QScreen>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
 
+#include <sys/stat.h>
+#include <unistd.h>
+
 namespace {
 const QString PortalService = QStringLiteral("org.freedesktop.portal.Desktop");
-const QString PortalScreenshotInterface =
-  QStringLiteral("org.freedesktop.portal.Screenshot");
+const QString PortalScreenshotInterface = QStringLiteral("org.freedesktop.portal.Screenshot");
 const QString PortalRequestInterface = QStringLiteral("org.freedesktop.portal.Request");
 const QString PortalRequestBasePath = QStringLiteral("/org/freedesktop/portal/desktop/request");
-// A portal that never answers must not hang the capture forever, and its
-// half-made request must not linger behind.
-constexpr int PortalTimeoutMs = 30 * 1000;
 constexpr uint PortalResponseSuccess = 0;
 constexpr uint PortalResponseCancelled = 1;
 
@@ -37,12 +40,9 @@ QRect desktopGeometry()
     return result;
 }
 
-// The portal hands out device pixels without saying at which scale. Derive the
-// scale from the image width and snap to the common factors when it is close,
-// so that whole logical coordinates map to whole pixels.
 qreal scaleFor(const QImage& image, const QRect& geometry)
 {
-    if (geometry.width() <= 0) {
+    if (geometry.width() <= 0 || image.width() <= 0) {
         return 1.0;
     }
     const qreal measured = qreal(image.width()) / qreal(geometry.width());
@@ -53,17 +53,31 @@ qreal scaleFor(const QImage& image, const QRect& geometry)
     }
     return measured;
 }
+
+bool isInsideDirectory(const QString& canonicalFile, const QString& dirPath)
+{
+    if (dirPath.isEmpty()) {
+        return false;
+    }
+    const QString canonicalDir = QFileInfo(dirPath).canonicalFilePath();
+    if (canonicalDir.isEmpty()) {
+        return false;
+    }
+    const QString prefix = canonicalDir.endsWith(QLatin1Char('/'))
+                             ? canonicalDir
+                             : (canonicalDir + QLatin1Char('/'));
+    return canonicalFile.startsWith(prefix);
+}
 } // namespace
 
 bool ScreenGrabber::usesPortal()
 {
-    return QGuiApplication::platformName() != QLatin1String("xcb");
+    const QString platform = QGuiApplication::platformName();
+    return platform.startsWith(QLatin1String("wayland"));
 }
 
 QString ScreenGrabber::portalRequestPath(const QString& baseService, const QString& token)
 {
-    // The spec builds the request path from the caller's unique bus name
-    // (":1.567" becomes "1_567") and the handle token.
     QString sender = baseService;
     if (sender.startsWith(QLatin1Char(':'))) {
         sender.remove(0, 1);
@@ -74,25 +88,31 @@ QString ScreenGrabber::portalRequestPath(const QString& baseService, const QStri
 
 QString ScreenGrabber::portalHandleToken()
 {
-    // A token may contain only [A-Za-z0-9_]; 8 hex digits keep two of our own
-    // requests from colliding.
-    return QStringLiteral("fireshot%1")
-      .arg(QRandomGenerator::system()->generate(), 8, 16, QLatin1Char('0'));
+    // 64 bits of CSPRNG hex ([A-Za-z0-9_], total length 24 <= 64).
+    const quint64 value = QRandomGenerator::system()->generate64();
+    return QStringLiteral("fireshot%1").arg(value, 16, 16, QLatin1Char('0'));
 }
 
-ScreenGrabber::ScreenGrabber(QObject* parent)
+ScreenGrabber::ScreenGrabber(QObject* parent, int portalTimeoutMs)
   : QObject(parent)
+  , m_portalTimeoutMs(qMax(1000, portalTimeoutMs))
 {
 }
 
 ScreenGrabber::~ScreenGrabber()
 {
-    // A grabber destroyed mid-request must not keep the subscription alive.
+    const QString pendingPath = m_portalPending ? m_requestPath : QString();
     stopPortalWatch();
+    if (!pendingPath.isEmpty()) {
+        closePortalRequest(pendingPath);
+    }
 }
 
 void ScreenGrabber::grabAll()
 {
+    if (m_portalPending) {
+        return;
+    }
     if (usesPortal()) {
         grabWithPortal();
     } else {
@@ -128,7 +148,6 @@ void ScreenGrabber::grabWithQt()
 
     QPainter painter(&canvas);
     for (QScreen* screen : screens) {
-        // Window 0 is the screen's root window, and x and y are relative to it.
         const QRect logical = screen->geometry();
         const QPixmap grabbed =
           screen->grabWindow(0, logical.x(), logical.y(), logical.width(), logical.height());
@@ -138,8 +157,6 @@ void ScreenGrabber::grabWithQt()
             return;
         }
         QImage part = grabbed.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
-        // Draw the grabbed pixels into the screen's logical area whatever
-        // their own scale is.
         part.setDevicePixelRatio(1.0);
         painter.drawImage(logical.translated(-unionRect.topLeft()),
                           part,
@@ -163,14 +180,11 @@ void ScreenGrabber::grabWithPortal()
     }
 
     const QString token = portalHandleToken();
-    // The spec predicts the request object path from our unique bus name and
-    // the handle token. Subscribing to that exact path before the call closes
-    // two traps: an answer that arrives before a late subscription would be
-    // lost, and a wildcard match would also catch other applications' request
-    // answers and mistake them for ours.
+    m_requestStartedUtc = QDateTime::currentDateTimeUtc();
     m_requestPath = portalRequestPath(bus.baseService(), token);
     m_subscribedPath = m_requestPath;
     m_portalPending = true;
+
     const bool listening = bus.connect(PortalService,
                                        m_subscribedPath,
                                        PortalRequestInterface,
@@ -183,10 +197,12 @@ void ScreenGrabber::grabWithPortal()
         return;
     }
 
-    m_portalTimeout = new QTimer(this);
-    m_portalTimeout->setSingleShot(true);
-    connect(m_portalTimeout, &QTimer::timeout, this, &ScreenGrabber::onPortalTimeout);
-    m_portalTimeout->start(PortalTimeoutMs);
+    if (!m_portalTimeout) {
+        m_portalTimeout = new QTimer(this);
+        m_portalTimeout->setSingleShot(true);
+        connect(m_portalTimeout, &QTimer::timeout, this, &ScreenGrabber::onPortalTimeout);
+    }
+    m_portalTimeout->start(m_portalTimeoutMs);
 
     QDBusInterface portal(PortalService,
                           QStringLiteral("/org/freedesktop/portal/desktop"),
@@ -202,7 +218,7 @@ void ScreenGrabber::grabWithPortal()
     options.insert(QStringLiteral("interactive"), false);
     options.insert(QStringLiteral("modal"), false);
 
-    QDBusPendingCallWatcher* watcher =
+    auto* watcher =
       new QDBusPendingCallWatcher(portal.asyncCall(QStringLiteral("Screenshot"), QString(), options),
                                    this);
     connect(watcher,
@@ -214,25 +230,98 @@ void ScreenGrabber::grabWithPortal()
 void ScreenGrabber::onScreenshotCallFinished(QDBusPendingCallWatcher* watcher)
 {
     watcher->deleteLater();
+    if (!m_portalPending) {
+        return;
+    }
+
     const QDBusPendingReply<QDBusObjectPath> reply = *watcher;
     if (reply.isError()) {
         failPortal(tr("The screenshot portal refused the request: %1").arg(reply.error().message()));
         return;
     }
-    // The reply names the request object; keep it as the Close() target on
-    // timeout. With handle_token sent, the spec guarantees it equals the
-    // predicted path we subscribed to. The answer itself arrives as the
-    // Response signal on that path.
-    const QDBusObjectPath handle = reply.value();
-    if (!handle.path().isEmpty()) {
-        m_requestPath = handle.path();
+
+    const QString returnedPath = reply.value().path();
+    if (returnedPath.isEmpty()) {
+        return;
     }
+    if (!returnedPath.startsWith(PortalRequestBasePath + QLatin1Char('/'))) {
+        failPortal(tr("The screenshot portal returned an unexpected request handle."));
+        return;
+    }
+
+    m_requestPath = returnedPath;
+    if (returnedPath != m_subscribedPath) {
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        bus.disconnect(PortalService,
+                       m_subscribedPath,
+                       PortalRequestInterface,
+                       QStringLiteral("Response"),
+                       this,
+                       SLOT(onPortalResponse(uint,QVariantMap)));
+        m_subscribedPath = returnedPath;
+        if (!bus.connect(PortalService,
+                         m_subscribedPath,
+                         PortalRequestInterface,
+                         QStringLiteral("Response"),
+                         this,
+                         SLOT(onPortalResponse(uint,QVariantMap)))) {
+            failPortal(tr("Could not subscribe to the screenshot portal's request handle."));
+        }
+    }
+}
+
+bool ScreenGrabber::isSafePortalTempFile(const QString& filePath) const
+{
+    if (filePath.isEmpty()) {
+        return false;
+    }
+    const QByteArray native = QFile::encodeName(filePath);
+    struct stat st{};
+    // Reject symlinks, non-regular files, and files not owned by this user.
+    if (::lstat(native.constData(), &st) != 0 || !S_ISREG(st.st_mode)
+        || st.st_uid != ::geteuid()) {
+        return false;
+    }
+
+    const QFileInfo info(filePath);
+    const QString canonical = info.canonicalFilePath();
+    if (canonical.isEmpty()) {
+        return false;
+    }
+
+    // Never unlink read-only Document Portal FUSE exports.
+    const QString runtimeDir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    if (!runtimeDir.isEmpty() && isInsideDirectory(canonical, runtimeDir + QStringLiteral("/doc"))) {
+        return false;
+    }
+
+    // Must be newly created by this request (2 s tolerance for filesystem mtime granularity).
+    const QDateTime mtime = info.lastModified().toUTC();
+    if (!mtime.isValid() || mtime < m_requestStartedUtc.addSecs(-2)) {
+        return false;
+    }
+
+    // Allowlisted temp/staging locations used by xdg-desktop-portal backends.
+    if (isInsideDirectory(canonical, QDir::tempPath())
+        || isInsideDirectory(canonical, runtimeDir)
+        || isInsideDirectory(canonical,
+                             QStandardPaths::writableLocation(QStandardPaths::CacheLocation))) {
+        return true;
+    }
+
+    // GNOME's portal writes "Screenshot..." files under PicturesLocation.
+    const QString pictures = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    if (isInsideDirectory(canonical, pictures)
+        && info.fileName().startsWith(QLatin1String("Screenshot"))) {
+        return true;
+    }
+
+    return false;
 }
 
 void ScreenGrabber::onPortalResponse(uint response, const QVariantMap& results)
 {
     if (!m_portalPending) {
-        // Late signal after a timeout or a closed request.
         return;
     }
     stopPortalWatch();
@@ -245,15 +334,22 @@ void ScreenGrabber::onPortalResponse(uint response, const QVariantMap& results)
     }
 
     const QUrl source(results.value(QStringLiteral("uri")).toString());
-    const QString file = source.isLocalFile() ? source.toLocalFile() : QString();
-    QImage image(file);
+    if (!source.isLocalFile()
+        || (!source.host().isEmpty() && source.host() != QLatin1String("localhost"))) {
+        emit failed(tr("The screenshot portal returned a non-local URI."));
+        return;
+    }
+
+    const QString file = source.toLocalFile();
+    QImageReader reader(file);
+    reader.setAutoTransform(true);
+    QImage image = reader.read();
     if (image.isNull()) {
         emit failed(tr("The screenshot portal returned an image that could not be read."));
         return;
     }
-    // The portal leaves the image for the caller to remove; remove it only now
-    // that it was read successfully, so an unexpected URI cannot delete a file.
-    if (!file.isEmpty()) {
+
+    if (isSafePortalTempFile(file)) {
         QFile::remove(file);
     }
 
@@ -272,14 +368,9 @@ void ScreenGrabber::onPortalTimeout()
     }
     const QString path = m_requestPath;
     stopPortalWatch();
-    // Ask the portal to drop the half-made request, so nothing is left behind
-    // on the bus. Fire and forget: if the portal is stuck, this call also gets
-    // no answer.
-    const QDBusMessage close =
-      QDBusMessage::createMethodCall(PortalService, path, PortalRequestInterface, QStringLiteral("Close"));
-    QDBusConnection::sessionBus().asyncCall(close);
+    closePortalRequest(path);
     emit failed(tr("The screenshot portal did not answer within %1 s; its half-made request was asked to close.")
-                  .arg(PortalTimeoutMs / 1000));
+                  .arg(m_portalTimeoutMs / 1000));
 }
 
 void ScreenGrabber::stopPortalWatch()
@@ -296,6 +387,18 @@ void ScreenGrabber::stopPortalWatch()
                                                  this,
                                                  SLOT(onPortalResponse(uint,QVariantMap)));
     }
+}
+
+void ScreenGrabber::closePortalRequest(const QString& path)
+{
+    if (!path.startsWith(PortalRequestBasePath + QLatin1Char('/'))) {
+        return;
+    }
+    const QDBusMessage close = QDBusMessage::createMethodCall(PortalService,
+                                                              path,
+                                                              PortalRequestInterface,
+                                                              QStringLiteral("Close"));
+    QDBusConnection::sessionBus().asyncCall(close);
 }
 
 void ScreenGrabber::failPortal(const QString& message)

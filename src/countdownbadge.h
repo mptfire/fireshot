@@ -1,6 +1,7 @@
 #ifndef FIRESHOT_COUNTDOWNBADGE_H
 #define FIRESHOT_COUNTDOWNBADGE_H
 
+#include <QPointer>
 #include <QWidget>
 
 class CountdownController;
@@ -46,7 +47,7 @@ private Q_SLOTS:
     void closeAndDelete();
 
 private:
-    CountdownController* const m_controller;
+    QPointer<CountdownController> m_controller;
     int m_remainingMs = 0;
 };
 

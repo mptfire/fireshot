@@ -377,6 +377,9 @@ private Q_SLOTS:
     void missingDirectoryIsAnError();
     void writtenFileIsAPngOfTheSameSize();
     void copyPutsTheImageOnTheClipboard();
+    void writeUniquePngCreatesPrivateFileAndNumbers();
+    void writeUniquePngDoesNotFollowSymlink();
+    void sanitizeForExportStripsText();
 };
 
 void TestOutput::directoryGetsAnAutomaticPngName()
@@ -530,6 +533,60 @@ void TestCaptureWindow::defaultsAreUsable()
 }
 
 // The post-capture preview window: buttons and shortcuts raise the right signal.
+void TestOutput::writeUniquePngCreatesPrivateFileAndNumbers()
+{
+    QTemporaryDir dir;
+    QImage image(20, 10, QImage::Format_ARGB32);
+    image.fill(Qt::red);
+    QString error;
+    const QString first =
+      Output::writeUniquePng(image, dir.filePath(QStringLiteral("shot.png")), &error);
+    QVERIFY2(!first.isEmpty(), qPrintable(error));
+    const QFileDevice::Permissions perms = QFileInfo(first).permissions();
+    QVERIFY(perms.testFlag(QFileDevice::ReadOwner));
+    QVERIFY(perms.testFlag(QFileDevice::WriteOwner));
+    const QFileDevice::Permissions groupOther =
+      QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup
+      | QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther;
+    QVERIFY((perms & groupOther) == 0);
+    const QString second =
+      Output::writeUniquePng(image, dir.filePath(QStringLiteral("shot.png")), &error);
+    QVERIFY(second != first);
+    QVERIFY(second.endsWith(QStringLiteral("shot-1.png")));
+}
+
+void TestOutput::writeUniquePngDoesNotFollowSymlink()
+{
+    QTemporaryDir dir;
+    const QString target = dir.filePath(QStringLiteral("target.txt"));
+    QFile file(target);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("keep");
+    file.close();
+    const QString link = dir.filePath(QStringLiteral("link.png"));
+    QFile::link(target, link);
+    QVERIFY(QFileInfo(link).isSymLink());
+
+    QImage image(20, 10, QImage::Format_ARGB32);
+    image.fill(Qt::blue);
+    QString error;
+    const QString written = Output::writeUniquePng(image, link, &error);
+    QVERIFY(written != link);
+    QFile check(target);
+    QVERIFY(check.open(QIODevice::ReadOnly));
+    QCOMPARE(check.readAll(), QByteArray("keep"));
+}
+
+void TestOutput::sanitizeForExportStripsText()
+{
+    QImage image(20, 10, QImage::Format_ARGB32);
+    image.fill(Qt::red);
+    image.setText(QStringLiteral("Comment"), QStringLiteral("secret"));
+    QVERIFY(!image.textKeys().isEmpty());
+    const QImage clean = Output::sanitizeForExport(image);
+    QVERIFY(clean.textKeys().isEmpty());
+}
+
 class TestPreviewWindow : public QObject
 {
     Q_OBJECT
@@ -546,6 +603,9 @@ private Q_SLOTS:
     void autoCloseCheckboxGatesClosing();
     void themeToggleDefaultsToLightAndSwitches();
     void editorWindowHasFixedSize();
+    void discardDeletesTheHistoryEntry();
+    void recordHistoryFalseAddsNothing();
+    void redactPaintsSolidBlack();
 };
 
 void TestPreviewWindow::copyButtonRaisesCopyRequested()
@@ -732,6 +792,59 @@ void TestPreviewWindow::redoRestoresAnUndoneShape()
 
     QTest::mouseClick(window.findChild<QToolButton*>(QStringLiteral("redoButton")), Qt::LeftButton);
     QVERIFY(window.renderedImage() != image);
+}
+
+void TestPreviewWindow::discardDeletesTheHistoryEntry()
+{
+    const QDir dir(PreviewWindow::historyDirectory());
+    const QStringList filters = { QStringLiteral("fireshot_*.png"), QStringLiteral("fireshot_*.jpg") };
+    const int before = dir.entryList(filters, QDir::Files | QDir::NoSymLinks).size();
+
+    QImage image(60, 40, QImage::Format_ARGB32);
+    image.fill(Qt::blue);
+    PreviewWindow window(image);
+    window.show();
+    QTRY_VERIFY(dir.entryList(filters, QDir::Files | QDir::NoSymLinks).size() == before + 1);
+
+    window.close(); // Discard via Close button / window close (QDialog::closeEvent -> reject)
+    QTRY_VERIFY(dir.entryList(filters, QDir::Files | QDir::NoSymLinks).size() == before);
+}
+
+void TestPreviewWindow::recordHistoryFalseAddsNothing()
+{
+    const QDir dir(PreviewWindow::historyDirectory());
+    const QStringList filters = { QStringLiteral("fireshot_*.png"), QStringLiteral("fireshot_*.jpg") };
+    const int before = dir.entryList(filters, QDir::Files | QDir::NoSymLinks).size();
+
+    QImage image(60, 40, QImage::Format_ARGB32);
+    image.fill(Qt::green);
+    PreviewWindow window(image, nullptr, false);
+    window.show();
+
+    QCOMPARE(dir.entryList(filters, QDir::Files | QDir::NoSymLinks).size(), before);
+}
+
+void TestPreviewWindow::redactPaintsSolidBlack()
+{
+    QImage image(200, 120, QImage::Format_ARGB32);
+    image.fill(Qt::white);
+    PreviewWindow window(image);
+    window.show();
+    QTest::qWait(50);
+
+    auto* redact = window.findChild<QToolButton*>(QStringLiteral("redactButton"));
+    QVERIFY(redact);
+    QTest::mouseClick(redact, Qt::LeftButton);
+
+    auto* canvas = window.findChild<QWidget*>(QStringLiteral("canvas"));
+    QVERIFY(canvas);
+    const QPoint centre = canvas->rect().center();
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, centre - QPoint(40, 30));
+    QTest::mouseMove(canvas, centre + QPoint(40, 30));
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, centre + QPoint(40, 30));
+
+    const QImage rendered = window.renderedImage();
+    QCOMPARE(rendered.pixelColor(rendered.width() / 2, rendered.height() / 2), QColor(17, 17, 17));
 }
 
 // One main for all test classes; QTEST_MAIN would define it more than once.

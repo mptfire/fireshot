@@ -20,7 +20,7 @@ QImage crop(const ScreenCapture& capture, const QRect& desktopRect)
     if (pixels.isEmpty()) {
         return QImage();
     }
-    QImage part = capture.image.toImage().copy(pixels);
+    QImage part = capture.image.copy(pixels).toImage();
     // Output is in image pixels; the scale of the whole-desktop capture must
     // not leak into it.
     part.setDevicePixelRatio(1.0);

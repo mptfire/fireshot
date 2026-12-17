@@ -184,6 +184,9 @@ ParseResult parse(const QStringList& arguments)
     const QCommandLineOption previewOption(
       QStringLiteral("preview"),
       QStringLiteral("Show a preview window with Copy / Save / Close after the capture."));
+    const QCommandLineOption noHistoryOption(
+      QStringLiteral("no-history"),
+      QStringLiteral("Do not store this capture in the local editor history."));
     const QCommandLineOption numberOption({ QStringLiteral("n"), QStringLiteral("number") },
                                           QStringLiteral("Monitor to capture, counted from 0. See: fireshot info"),
                                           QStringLiteral("n"));
@@ -198,7 +201,8 @@ ParseResult parse(const QStringList& arguments)
                         clipboardOption,
                         pathOption,
                         rawOption,
-                        previewOption });
+                        previewOption,
+                        noHistoryOption });
     if (options.mode == CaptureMode::Screen) {
         parser.addOption(numberOption);
     }
@@ -268,6 +272,7 @@ ParseResult parse(const QStringList& arguments)
     options.savePath = parser.value(pathOption);
     options.raw = parser.isSet(rawOption);
     options.preview = parser.isSet(previewOption);
+    options.recordHistory = !parser.isSet(noHistoryOption);
     if (parser.isSet(autocaptureOption)
         && !parseMilliseconds(parser, autocaptureOption, &options.autocaptureMilliseconds, &result.error)) {
         return result;
@@ -302,6 +307,7 @@ int run(QApplication& app, const QStringList& arguments)
     }
     if (parsed.launcher) {
         auto* window = new CaptureWindow;
+        window->setAttribute(Qt::WA_DeleteOnClose);
         QObject::connect(window, &QDialog::finished, &app, [&app](int) { app.quit(); });
         window->show();
         return app.exec();
@@ -315,31 +321,19 @@ int run(QApplication& app, const QStringList& arguments)
             err.flush();
             return CaptureSession::ExitFailure;
         }
-        auto* preview = new PreviewWindow(image);
+        // recordHistory = false prevents cloning the history entry on every editor launch.
+        auto* preview = new PreviewWindow(image, nullptr, /*recordHistory=*/false);
         preview->setAttribute(Qt::WA_DeleteOnClose);
-        QObject::connect(preview, &PreviewWindow::copyRequested, &app, [preview](const QImage& annotated) {
-            QString error;
-            if (!Output::copyToClipboard(annotated, &error)) {
-                QTextStream(stderr) << "fireshot: " << error << "\n";
-                return;
-            }
-            preview->confirmAndClose(QCoreApplication::translate("PreviewWindow", "Copied to clipboard"));
-        });
-        QObject::connect(preview, &PreviewWindow::saveRequested, &app, [preview](const QImage& annotated) {
-            QString error;
-            const QString target = Output::targetFilePath(Output::defaultDirectory(), &error);
-            if (target.isEmpty() || !Output::writeToPath(annotated, target, &error)) {
-                QTextStream(stderr) << "fireshot: " << error << "\n";
-                return;
-            }
-            preview->confirmAndClose(QStringLiteral("Saved to %1").arg(target));
+        preview->wireDefaultActions(QString(), [](const QString& msg) {
+            QTextStream(stderr) << "fireshot: " << msg << "\n";
         });
         QObject::connect(preview, &QDialog::accepted, &app, [&app] { app.exit(CaptureSession::ExitSuccess); });
         QObject::connect(preview, &QDialog::rejected, &app, [&app] { app.exit(CaptureSession::ExitSuccess); });
         preview->show();
+        preview->raise();
+        preview->activateWindow();
         return app.exec();
     }
-
     const CaptureOptions& options = parsed.options;
     if (options.mode != CaptureMode::Gui
         && options.savePath.isEmpty() && !options.clipboard && !options.raw && !options.preview) {

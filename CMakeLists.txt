@@ -8,7 +8,14 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    add_compile_options(-Wall -Wextra)
+    add_compile_options(
+        -Wall -Wextra -Wpedantic
+        -Wformat=2 -Wformat-security
+        -fstack-protector-strong
+        -fstack-clash-protection
+    )
+    add_compile_definitions($<$<NOT:$<CONFIG:Debug>>:_FORTIFY_SOURCE=2>)
+    add_link_options(-Wl,-z,relro,-z,now)
 endif()
 
 find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets DBus)

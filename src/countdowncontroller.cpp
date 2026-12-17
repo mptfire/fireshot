@@ -2,6 +2,8 @@
 
 #include <QTimer>
 
+#include <climits>
+
 namespace {
 constexpr int TickIntervalMs = 50;
 }
@@ -39,10 +41,12 @@ void CountdownController::extend(int milliseconds)
     if (!m_running) {
         return;
     }
-    m_deadlineMs = qMax(m_deadlineMs + milliseconds, m_clock.elapsed());
+    const qint64 now = m_clock.elapsed();
+    m_deadlineMs = qMax(m_deadlineMs + qint64(milliseconds), now);
     // Keep the length at least as long as the time left, so the fraction
     // "time left / length" stays within 0..1 for whoever draws a progress ring.
-    m_totalMs = qMax(qMax(0, m_totalMs + milliseconds), remainingMilliseconds());
+    const qint64 nextTotal = qMax<qint64>(0, qint64(m_totalMs) + qint64(milliseconds));
+    m_totalMs = int(qBound<qint64>(qint64(remainingMilliseconds()), nextTotal, qint64(INT_MAX)));
     emit remainingTimeChanged(remainingMilliseconds());
 }
 

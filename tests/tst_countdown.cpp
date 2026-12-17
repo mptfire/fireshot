@@ -191,6 +191,7 @@ private Q_SLOTS:
     void plusAndMinusShiftTheDeadline();
     void closesItselfWhenTheCountdownEnds();
     void closesItselfWhenTheCountdownIsCancelled();
+    void closesWhenControllerIsDestroyed();
 };
 
 void TestCountdownBadge::showsTheRemainingSecondsRoundedUp()
@@ -269,6 +270,18 @@ void TestCountdownBadge::closesItselfWhenTheCountdownIsCancelled()
 }
 
 // One main for both test classes; QTEST_MAIN would define it twice.
+void TestCountdownBadge::closesWhenControllerIsDestroyed()
+{
+    auto* controller = new CountdownController();
+    QPointer<CountdownBadge> badge = new CountdownBadge(controller);
+    badge->show();
+    controller->start(5000);
+
+    delete controller;
+
+    QTRY_VERIFY(badge.isNull());
+}
+
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);

@@ -1,16 +1,16 @@
 #include "previewwindow.h"
 
+#include "output.h"
+
 #include <QBuffer>
 #include <QCheckBox>
 #include <QColor>
 #include <QCoreApplication>
-#include <QCursor>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QFont>
-#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QImageReader>
 #include <QInputDialog>
@@ -19,26 +19,26 @@
 #include <QLabel>
 #include <QLineF>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPolygonF>
 #include <QProcess>
 #include <QPushButton>
-#include <QScreen>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
 #include <cmath>
-#include <functional>
+#include <utility>
+
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace {
 constexpr int DefaultHistory = 30;
-// History entries are capped at 250 KB: PNG when it fits, otherwise JPEG
-// (quality lowered, then the image scaled down) until it fits.
 constexpr qint64 HistoryMaxBytes = 250 * 1024;
-// Thickness multipliers, smallest first.
 constexpr qreal ThicknessSteps[] = { 0.5, 1.0, 1.5, 2.0, 3.0, 4.0 };
 constexpr int ThicknessStepCount = int(sizeof(ThicknessSteps) / sizeof(ThicknessSteps[0]));
 
@@ -60,53 +60,53 @@ QString historyDir()
            + QStringLiteral("/history");
 }
 
-// Writes image into dir under base, never larger than HistoryMaxBytes.
-// Returns the path written, or an empty string on failure.
 QString saveHistoryImage(const QImage& image, const QDir& dir, const QString& base)
 {
-    auto writeBytes = [&dir, &base](const QByteArray& bytes, const char* extension) {
-        const QString path = dir.filePath(base + QLatin1Char('.') + QLatin1String(extension));
-        QFile file(path);
-        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) {
+    if (image.isNull()) {
+        return QString();
+    }
+
+    const QImage clean = Output::sanitizeForExport(image);
+    auto writeAtomic = [&dir, &base](const QByteArray& bytes, const char* extension) {
+        if (bytes.isEmpty()) {
             return QString();
         }
-        file.close();
-        // Captures may hold private screen content: owner read/write only.
-        QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-        return path;
+        const QString path = dir.filePath(base + QLatin1Char('.') + QLatin1String(extension));
+        return Output::writePrivateBytes(path, bytes) ? path : QString();
     };
 
     QByteArray png;
     QBuffer pngBuffer(&png);
-    pngBuffer.open(QIODevice::WriteOnly);
-    image.save(&pngBuffer, "PNG");
-    pngBuffer.close();
-    if (png.size() <= HistoryMaxBytes) {
-        return writeBytes(png, "png");
+    if (pngBuffer.open(QIODevice::WriteOnly) && clean.save(&pngBuffer, "PNG") && !png.isEmpty()
+        && png.size() <= HistoryMaxBytes) {
+        return writeAtomic(png, "png");
     }
 
-    QImage work = image;
+    QImage work = clean;
     for (int round = 0; round < 6; ++round) {
         for (int quality = 90; quality >= 40; quality -= 10) {
             QByteArray jpeg;
             QBuffer buffer(&jpeg);
-            buffer.open(QIODevice::WriteOnly);
-            work.save(&buffer, "JPEG", quality);
-            buffer.close();
-            if (jpeg.size() <= HistoryMaxBytes) {
-                return writeBytes(jpeg, "jpg");
+            if (buffer.open(QIODevice::WriteOnly) && work.save(&buffer, "JPEG", quality)
+                && !jpeg.isEmpty() && jpeg.size() <= HistoryMaxBytes) {
+                return writeAtomic(jpeg, "jpg");
             }
         }
-        work = work.scaled(work.size() * 3 / 4, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        if (work.width() <= 16 || work.height() <= 16) {
+            break;
+        }
+        work = work.scaled(qMax(16, work.width() * 3 / 4),
+                           qMax(16, work.height() * 3 / 4),
+                           Qt::KeepAspectRatio,
+                           Qt::SmoothTransformation);
     }
-    // Still over the cap after shrinking: store the smallest attempt anyway so
-    // the history entry is not lost.
+
     QByteArray jpeg;
     QBuffer buffer(&jpeg);
-    buffer.open(QIODevice::WriteOnly);
-    work.save(&buffer, "JPEG", 40);
-    buffer.close();
-    return writeBytes(jpeg, "jpg");
+    if (buffer.open(QIODevice::WriteOnly) && work.save(&buffer, "JPEG", 40) && !jpeg.isEmpty()) {
+        return writeAtomic(jpeg, "jpg");
+    }
+    return QString();
 }
 
 QRectF fitRect(const QSize& imageSize, const QSize& widgetSize)
@@ -160,17 +160,30 @@ void paintShape(QPainter& painter, const Shape& shape, const QImage& image)
         return;
     }
 
+    if (shape.kind == PreviewWindow::Tool::Redact) {
+        // Irreversible solid opaque block for redacting passwords/tokens/PII.
+        const QRectF area = QRectF(first, last).normalized().intersected(QRectF(image.rect()));
+        if (!area.isEmpty()) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(QColor(17, 17, 17));
+            painter.drawRect(area);
+        }
+        return;
+    }
+
     if (shape.kind == PreviewWindow::Tool::Pixelate) {
         const QRect area = QRectF(first, last).normalized().toRect().intersected(image.rect());
         if (area.isEmpty()) {
             return;
         }
-        const int block = qMax(6, image.width() / 120);
+        // Larger minimum block + smooth downscale; still advisory-only for secrets.
+        const int block = qMax(12, image.width() / 90);
         const QImage small = image.copy(area).scaled(qMax(1, area.width() / block),
                                                      qMax(1, area.height() / block),
                                                      Qt::IgnoreAspectRatio,
-                                                     Qt::FastTransformation);
-        painter.drawImage(area.topLeft(), small.scaled(area.size(), Qt::IgnoreAspectRatio, Qt::FastTransformation));
+                                                     Qt::SmoothTransformation);
+        painter.drawImage(area.topLeft(),
+                          small.scaled(area.size(), Qt::IgnoreAspectRatio, Qt::FastTransformation));
         return;
     }
 
@@ -236,6 +249,9 @@ public:
     void setImage(const QImage& image)
     {
         m_image = image;
+        m_scaled = QPixmap();
+        m_scaledSize = QSize();
+        m_scaledKey = -1;
         m_shapes.clear();
         m_redo.clear();
         update();
@@ -278,7 +294,7 @@ public:
 
     QImage rendered() const
     {
-        QImage result = m_image;
+        QImage result = m_image.copy();
         if (result.isNull()) {
             return result;
         }
@@ -296,12 +312,13 @@ protected:
     {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        if (m_image.isNull()) {
+        if (m_image.isNull() || m_image.width() <= 0 || m_image.height() <= 0) {
             return;
         }
         const QRectF target = fitRect(m_image.size(), size());
-        // Scaling a large capture on every repaint is expensive; cache the
-        // scaled pixmap for the current size and image.
+        if (target.isEmpty()) {
+            return;
+        }
         const QSize targetSize = target.size().toSize();
         if (m_scaled.isNull() || m_scaledSize != targetSize || m_scaledKey != m_image.cacheKey()) {
             m_scaled = QPixmap::fromImage(
@@ -324,8 +341,7 @@ protected:
         }
         painter.restore();
 
-        // Firm border around the image area so the capture is clearly
-        // distinguished from the editor background.
+        // Firm border around the image area.
         painter.setPen(QPen(QColor(255, 106, 61), 2));
         painter.setBrush(Qt::NoBrush);
         painter.drawRect(target.adjusted(-1, -1, 1, 1));
@@ -413,14 +429,20 @@ private:
 
     QPointF toImage(const QPointF& widgetPoint) const
     {
+        if (m_image.isNull() || m_image.width() <= 0 || m_image.height() <= 0) {
+            return QPointF();
+        }
         const QRectF target = fitRect(m_image.size(), size());
+        if (target.width() <= 0.0) {
+            return QPointF();
+        }
         const qreal scale = target.width() / m_image.width();
         return QPointF(qBound<qreal>(0, (widgetPoint.x() - target.left()) / scale, m_image.width()),
                        qBound<qreal>(0, (widgetPoint.y() - target.top()) / scale, m_image.height()));
     }
 
     QImage m_image;
-    QPixmap m_scaled;        // cached scaled copy of m_image for the canvas size
+    QPixmap m_scaled;
     QSize m_scaledSize;
     qint64 m_scaledKey = -1;
     QVector<Shape> m_shapes;
@@ -432,16 +454,20 @@ private:
     int m_thicknessIndex = 1;
 };
 
-PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
+PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent, bool recordHistory)
   : QDialog(parent)
 {
     setWindowTitle(tr("Fireshot — editor"));
-    // Fixed size: the editor window stays the same for every capture size;
-    // the image is scaled to fit inside the canvas.
     setFixedSize(1100, 760);
-
-    // Light theme is the default; the Dark theme tick box switches at runtime.
     applyTheme(false);
+
+    m_closeTimer = new QTimer(this);
+    m_closeTimer->setSingleShot(true);
+    connect(m_closeTimer, &QTimer::timeout, this, [this] {
+        if (autoCloseOnAction()) {
+            accept();
+        }
+    });
 
     m_canvas = new CanvasView(this);
     m_canvas->setImage(image);
@@ -454,12 +480,19 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
         Tool tool;
         const char* objectName;
         const char* label;
+        const char* tip;
     };
     const ToolDef toolDefs[] = {
-        { Tool::Arrow, "arrowButton", "Arrow" },       { Tool::Line, "lineButton", "Line" },
-        { Tool::Rectangle, "rectButton", "Rectangle" },{ Tool::Ellipse, "ellipseButton", "Ellipse" },
-        { Tool::Pencil, "pencilButton", "Pencil" },    { Tool::Marker, "markerButton", "Marker" },
-        { Tool::Text, "textButton", "Text" },          { Tool::Pixelate, "pixelateButton", "Pixelate" },
+        { Tool::Arrow, "arrowButton", "Arrow", "Draw an arrow" },
+        { Tool::Line, "lineButton", "Line", "Draw a straight line" },
+        { Tool::Rectangle, "rectButton", "Rectangle", "Draw a rectangle" },
+        { Tool::Ellipse, "ellipseButton", "Ellipse", "Draw an ellipse" },
+        { Tool::Pencil, "pencilButton", "Pencil", "Freehand pencil" },
+        { Tool::Marker, "markerButton", "Marker", "Translucent highlighter" },
+        { Tool::Text, "textButton", "Text", "Add text label" },
+        { Tool::Redact, "redactButton", "Redact", "Solid opaque block (safe for secrets/PII)" },
+        { Tool::Pixelate, "pixelateButton", "Pixelate",
+          "Visual blur only — use Redact for passwords or sensitive text" },
     };
 
     auto* toolsRow = new QHBoxLayout;
@@ -467,6 +500,7 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
         auto* button = new QToolButton(this);
         button->setObjectName(QString::fromLatin1(def.objectName));
         button->setText(tr(def.label));
+        button->setToolTip(tr(def.tip));
         button->setCheckable(true);
         const Tool tool = def.tool;
         connect(button, &QToolButton::clicked, this, [this, button, tool] {
@@ -508,13 +542,16 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
     closeButton->setToolTip(tr("Discard (Escape)"));
     connect(closeButton, &QPushButton::clicked, this, &QDialog::reject);
 
-    // Back to the capture start screen (the launcher window).
     auto* captureButton = new QPushButton(tr("Capture"), this);
     captureButton->setObjectName(QStringLiteral("captureButton"));
     captureButton->setToolTip(tr("Close the editor and open the capture window"));
     connect(captureButton, &QPushButton::clicked, this, [this] {
-        QProcess::startDetached(QCoreApplication::applicationFilePath(),
-                                { QStringLiteral("launcher") });
+        if (!QProcess::startDetached(QCoreApplication::applicationFilePath(),
+                                     { QStringLiteral("launcher") })) {
+            showStatus(tr("Could not launch capture window."));
+            return;
+        }
+        m_actionCompleted = true; // Do not treat switching to launcher as a discard wipe.
         reject();
     });
 
@@ -523,7 +560,6 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
     toolsRow->addWidget(closeButton);
     toolsRow->addWidget(captureButton);
 
-    // Options row: colour swatches + thickness.
     auto* optionsRow = new QHBoxLayout;
     optionsRow->addWidget(new QLabel(tr("Colour:"), this));
     for (const Swatch& swatch : Swatches) {
@@ -534,7 +570,8 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
         const QColor color(swatch.rgb);
         button->setStyleSheet(QStringLiteral(
           "QToolButton { background: %1; border: 2px solid #4a3d35; border-radius: 4px; padding: 0; }"
-          "QToolButton:checked { border: 2px solid #f2ece7; }").arg(color.name()));
+          "QToolButton:checked { border: 2px solid #f2ece7; }")
+                                .arg(color.name()));
         connect(button, &QToolButton::clicked, this, [this, color] { setColor(color); });
         m_colorButtons.append(button);
         optionsRow->addWidget(button);
@@ -571,6 +608,13 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
     connect(m_themeToggle, &QCheckBox::toggled, this, [this](bool dark) { applyTheme(dark); });
     optionsRow->addWidget(m_themeToggle);
 
+    auto* clearHistoryBtn = new QToolButton(this);
+    clearHistoryBtn->setObjectName(QStringLiteral("clearHistoryButton"));
+    clearHistoryBtn->setText(tr("Clear history"));
+    clearHistoryBtn->setToolTip(tr("Permanently delete all saved capture history thumbnails"));
+    connect(clearHistoryBtn, &QToolButton::clicked, this, &PreviewWindow::clearHistory);
+    optionsRow->addWidget(clearHistoryBtn);
+
     m_history = new QListWidget(this);
     m_history->setObjectName(QStringLiteral("historyList"));
     m_history->setViewMode(QListView::IconMode);
@@ -591,7 +635,10 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
     // Defaults: accent colour, thickness 1.0.
     setColor(QColor(Swatches[0].rgb));
 
-    saveToHistory(image);
+    hardenExistingHistoryFiles(historyDir());
+    if (recordHistory) {
+        saveToHistory(image);
+    }
     refreshHistory();
 }
 
@@ -610,22 +657,82 @@ QString PreviewWindow::latestHistoryImage()
     const QDir dir(historyDir());
     const QFileInfoList files = dir.entryInfoList(
       { QStringLiteral("fireshot_*.png"), QStringLiteral("fireshot_*.jpg") },
-      QDir::Files,
+      QDir::Files | QDir::NoSymLinks,
       QDir::Time);
     return files.isEmpty() ? QString() : files.first().absoluteFilePath();
 }
 
-void PreviewWindow::confirmAndClose(const QString& message, int milliseconds)
+void PreviewWindow::wireDefaultActions(const QString& saveTargetDir,
+                                       std::function<void(const QString&)> logFn)
+{
+    auto emitLog = [log = std::move(logFn)](const QString& msg) {
+        if (log) {
+            log(msg);
+        }
+    };
+
+    connect(this, &PreviewWindow::copyRequested, this, [this, emitLog](const QImage& annotated) {
+        QString error;
+        if (!Output::copyToClipboard(annotated, &error)) {
+            showStatus(error);
+            emitLog(error);
+            return;
+        }
+        m_actionCompleted = true;
+        emitLog(tr("Copied to the clipboard."));
+        confirmAndClose(tr("Copied to clipboard"));
+    });
+
+    connect(this,
+            &PreviewWindow::saveRequested,
+            this,
+            [this, saveTargetDir, emitLog](const QImage& annotated) {
+                QString error;
+                const QString destination =
+                  saveTargetDir.isEmpty() ? Output::defaultDirectory() : saveTargetDir;
+                const QString target = Output::writeUniquePng(annotated, destination, &error);
+                if (target.isEmpty()) {
+                    showStatus(error);
+                    emitLog(error);
+                    return;
+                }
+                m_actionCompleted = true;
+                const QString msg = tr("Saved to %1").arg(target);
+                emitLog(msg);
+                confirmAndClose(msg);
+            });
+}
+
+void PreviewWindow::showStatus(const QString& message)
 {
     m_status->setText(message);
+}
+
+void PreviewWindow::confirmAndClose(const QString& message, int milliseconds)
+{
+    m_actionCompleted = true;
+    m_status->setText(message);
     if (autoCloseOnAction()) {
-        QTimer::singleShot(milliseconds, this, [this] { accept(); });
+        m_closeTimer->start(qMax(0, milliseconds));
+    } else {
+        m_closeTimer->stop();
     }
 }
 
 bool PreviewWindow::autoCloseOnAction() const
 {
     return m_autoClose && m_autoClose->isChecked();
+}
+
+void PreviewWindow::reject()
+{
+    // If the user discards a brand-new capture without copying/saving it,
+    // remove its auto-saved history entry so unredacted/aborted captures don't linger.
+    if (!m_actionCompleted && !m_sessionHistoryPath.isEmpty()) {
+        QFile::remove(m_sessionHistoryPath);
+        m_sessionHistoryPath.clear();
+    }
+    QDialog::reject();
 }
 
 void PreviewWindow::applyTheme(bool dark)
@@ -683,28 +790,63 @@ void PreviewWindow::stepThickness(int direction)
     m_sizeLabel->setText(QString::number(ThicknessSteps[m_thicknessIndex], 'f', 1));
 }
 
-void PreviewWindow::saveToHistory(const QImage& image)
+void PreviewWindow::hardenExistingHistoryFiles(const QString& dirPath)
 {
-    QDir dir(historyDir());
-    if (!dir.mkpath(QStringLiteral("."))) {
+    if (!QFileInfo::exists(dirPath)) {
         return;
     }
-    // Keep the history directory private to the user as well.
-    QFile::setPermissions(dir.absolutePath(),
-                         QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
-    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss-zzz"));
-    if (saveHistoryImage(image, dir, QStringLiteral("fireshot_%1").arg(stamp)).isEmpty()) {
+    if (!Output::ensurePrivateDirectory(dirPath)) {
+        return;
+    }
+    const QDir dir(dirPath);
+    const QFileInfoList files = dir.entryInfoList(
+      { QStringLiteral("fireshot_*.png"), QStringLiteral("fireshot_*.jpg") },
+      QDir::Files | QDir::NoSymLinks);
+    for (const QFileInfo& info : files) {
+        const QByteArray native = QFile::encodeName(info.absoluteFilePath());
+        struct stat st{};
+        if (::lstat(native.constData(), &st) == 0 && S_ISREG(st.st_mode)
+            && st.st_uid == ::geteuid() && (st.st_mode & 0777) != 0600) {
+            (void)::chmod(native.constData(), 0600);
+        }
+    }
+}
+
+void PreviewWindow::saveToHistory(const QImage& image)
+{
+    const QString path = historyDir();
+    if (!Output::ensurePrivateDirectory(path)) {
+        return;
+    }
+    const QDir dir(path);
+    const QString stamp =
+      QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss-zzz"));
+    m_sessionHistoryPath = saveHistoryImage(image, dir, QStringLiteral("fireshot_%1").arg(stamp));
+    if (m_sessionHistoryPath.isEmpty()) {
         return;
     }
 
-    // Keep the newest captures only.
     const QFileInfoList files = dir.entryInfoList(
       { QStringLiteral("fireshot_*.png"), QStringLiteral("fireshot_*.jpg") },
-      QDir::Files,
+      QDir::Files | QDir::NoSymLinks,
       QDir::Time);
     for (int i = DefaultHistory; i < files.size(); ++i) {
         QFile::remove(files.at(i).absoluteFilePath());
     }
+}
+
+void PreviewWindow::clearHistory()
+{
+    const QDir dir(historyDir());
+    const QFileInfoList files = dir.entryInfoList(
+      { QStringLiteral("fireshot_*.png"), QStringLiteral("fireshot_*.jpg") },
+      QDir::Files | QDir::NoSymLinks);
+    for (const QFileInfo& info : files) {
+        QFile::remove(info.absoluteFilePath());
+    }
+    m_sessionHistoryPath.clear();
+    refreshHistory();
+    showStatus(tr("History cleared."));
 }
 
 void PreviewWindow::refreshHistory()
@@ -714,7 +856,7 @@ void PreviewWindow::refreshHistory()
     const QDir dir(historyDir());
     const QFileInfoList files = dir.entryInfoList(
       { QStringLiteral("fireshot_*.png"), QStringLiteral("fireshot_*.jpg") },
-      QDir::Files,
+      QDir::Files | QDir::NoSymLinks,
       QDir::Time);
     for (const QFileInfo& info : files) {
         // Decode the thumbnail at the strip's icon size instead of loading the
@@ -743,6 +885,10 @@ void PreviewWindow::onHistoryClicked(int row)
         return;
     }
     const QString path = m_history->item(row)->data(Qt::UserRole).toString();
+    const QFileInfo info(path);
+    if (info.isSymLink() || !info.isFile()) {
+        return;
+    }
     const QImage image(path);
     if (!image.isNull()) {
         m_canvas->setImage(image);

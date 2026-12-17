@@ -5,11 +5,13 @@
 #include "regionselector.h"
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 
 class CountdownBadge;
 class CountdownController;
 class QTimer;
+class ScreenGrabber;
 
 enum class CaptureMode { Gui, Full, Screen };
 
@@ -38,6 +40,8 @@ struct CaptureOptions
     // F6a: after a capture show a preview window with Copy / Save / Close
     // instead of writing or copying straight away.
     bool preview = false;
+    // Store the capture in the local editor history (default on).
+    bool recordHistory = true;
 };
 
 // Runs one capture from start to exit code: optional countdown, screen grab,
@@ -49,6 +53,7 @@ public:
     enum ExitCode { ExitSuccess = 0, ExitFailure = 2, ExitCancelled = 3 };
 
     explicit CaptureSession(const CaptureOptions& options, QObject* parent = nullptr);
+    ~CaptureSession() override;
 
     void start();
 
@@ -71,8 +76,9 @@ private:
 
     const CaptureOptions m_options;
     CountdownController* m_controller = nullptr;
-    CountdownBadge* m_badge = nullptr;
-    RegionSelector* m_selector = nullptr;
+    QPointer<CountdownBadge> m_badge;
+    QPointer<RegionSelector> m_selector;
+    QPointer<ScreenGrabber> m_grabber;
     QTimer* m_captureWatchdog = nullptr;
     ScreenCapture m_capture;
     // Pending auto-capture: the region to re-capture and the action for its

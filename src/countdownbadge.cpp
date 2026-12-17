@@ -39,10 +39,14 @@ CountdownBadge::CountdownBadge(CountdownController* controller)
             &CountdownBadge::onRemainingTimeChanged);
     connect(controller, &CountdownController::finished, this, &CountdownBadge::closeAndDelete);
     connect(controller, &CountdownController::cancelled, this, &CountdownBadge::closeAndDelete);
+    connect(controller, &QObject::destroyed, this, &CountdownBadge::closeAndDelete);
 }
 
 void CountdownBadge::placeOn(QScreen* screen)
 {
+    if (!screen) {
+        return;
+    }
     const QRect available = screen->availableGeometry();
     move(available.center().x() - width() / 2, available.bottom() - height() - BottomMargin + 1);
 }
@@ -68,6 +72,9 @@ void CountdownBadge::closeAndDelete()
 
 void CountdownBadge::paintEvent(QPaintEvent*)
 {
+    if (!m_controller) {
+        return;
+    }
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
 
@@ -118,6 +125,10 @@ void CountdownBadge::mousePressEvent(QMouseEvent* event)
 
 void CountdownBadge::keyPressEvent(QKeyEvent* event)
 {
+    if (!m_controller) {
+        QWidget::keyPressEvent(event);
+        return;
+    }
     switch (event->key()) {
     case Qt::Key_Escape:
         emit cancelRequested();

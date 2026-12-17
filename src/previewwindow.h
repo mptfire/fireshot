@@ -6,41 +6,43 @@
 #include <QImage>
 #include <QList>
 
+#include <functional>
+
 class QCheckBox;
 class QKeyEvent;
 class QLabel;
 class QListWidget;
+class QTimer;
 class QToolButton;
 
 class CanvasView;
 
-// Post-capture editor: canvas with annotation tools (arrow, line, rectangle,
-// ellipse, pencil, marker, text, pixelate), colour swatches, thickness
-// control and undo/redo; a strip of previous captures along the bottom that
-// can be clicked to reopen. Copy hands the annotated image to the clipboard
-// and closes; Save writes it to the pictures folder; Escape or the close
-// button rejects the dialog (discard).
+// Post-capture editor. Light theme by default; a Dark theme tick box switches.
+// Annotation tools: arrow, line, rectangle, ellipse, pencil, marker, text,
+// pixelate, solid redact. Colour swatches, size, undo/redo, history strip.
 class PreviewWindow : public QDialog
 {
     Q_OBJECT
 public:
-    enum class Tool { None, Arrow, Line, Rectangle, Ellipse, Pencil, Marker, Text, Pixelate };
+    enum class Tool { None, Arrow, Line, Rectangle, Ellipse, Pencil, Marker, Text, Pixelate, Redact };
 
-    explicit PreviewWindow(const QImage& image, QWidget* parent = nullptr);
+    explicit PreviewWindow(const QImage& image,
+                           QWidget* parent = nullptr,
+                           bool recordHistory = true);
 
-    // Current image with all annotations drawn onto it.
     QImage renderedImage() const;
 
-    // Path of the newest capture in the history, or an empty string.
     static QString latestHistoryImage();
-    // Directory that holds the capture history.
     static QString historyDirectory();
 
-    // Shows a short confirmation text in the footer. When "Close after
-    // Copy/Save" is ticked (the default) the dialog also closes after the
-    // given time; when it is unticked the dialog stays open.
+    // Shared Copy / Save wiring used by both CaptureSession and `fireshot editor`.
+    // Respects saveTargetDir (falling back to Output::defaultDirectory() when empty),
+    // reports errors in the editor status bar, and invokes logFn (if provided).
+    void wireDefaultActions(const QString& saveTargetDir = QString(),
+                            std::function<void(const QString&)> logFn = {});
+
+    void showStatus(const QString& message);
     void confirmAndClose(const QString& message, int milliseconds = 700);
-    // True when the "Close after Copy/Save" box is ticked.
     bool autoCloseOnAction() const;
 
 signals:
@@ -49,6 +51,7 @@ signals:
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
+    void reject() override;
 
 private:
     void setTool(Tool tool);
@@ -58,7 +61,9 @@ private:
     void applyTheme(bool dark);
     void onHistoryClicked(int row);
     void saveToHistory(const QImage& image);
+    void clearHistory();
     void refreshHistory();
+    static void hardenExistingHistoryFiles(const QString& dirPath);
 
     CanvasView* m_canvas = nullptr;
     QListWidget* m_history = nullptr;
@@ -69,6 +74,9 @@ private:
     QLabel* m_status = nullptr;
     QCheckBox* m_autoClose = nullptr;
     QCheckBox* m_themeToggle = nullptr;
+    QTimer* m_closeTimer = nullptr;
+    QString m_sessionHistoryPath;
+    bool m_actionCompleted = false;
     int m_thicknessIndex = 1;
 };
 
