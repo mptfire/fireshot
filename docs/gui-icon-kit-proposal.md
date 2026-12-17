@@ -1,7 +1,8 @@
 # Fireshot GUI icon kit — proposal
 
-**Status:** proposal for senior-dev sign-off, then execution by the graphics
-agent. Written 2026-12-17 for Fireshot v0.1.0+ (commit 002d387).
+**Status: APPROVED by the senior dev 2026-12-17 — execution brief is
+`graphics-brief-icon-kit.md`.** Decisions: full 14-icon set, symbolic
+variants produced now, website feature icons come from the same kit.
 
 ## Why a kit
 
