@@ -1,8 +1,11 @@
 # Fireshot GUI icon kit — proposal
 
-**Status: APPROVED by the senior dev 2026-12-17 — execution brief is
-`graphics-brief-icon-kit.md`.** Decisions: full 14-icon set, symbolic
-variants produced now, website feature icons come from the same kit.
+**Status: APPROVED 2026-12-17; delivered and integrated (50263e0).**
+Decisions: full 14-icon set, symbolic variants, website feature icons
+from the same kit. The delivered zip validated against the brief
+(32 SVGs, 42 PNGs, 4 website SVGs) and is imported under
+`assets/icons/ui/`; the launcher's mode combo and the landing cards use
+it. Execution brief: `graphics-brief-icon-kit.md`.
 
 ## Why a kit
 
