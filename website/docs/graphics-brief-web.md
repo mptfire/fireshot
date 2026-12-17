@@ -5,9 +5,9 @@ agent's `fireshot-website-assets.zip` validated against this brief (6 SVGs,
 favicon 16/32/48 + .ico, two 1200x630 og cards) and is imported under
 `website/assets-src/` and wired into all three sites. Badge-in-action.png
 (optional) was not delivered.
-`website/landing/` (fireshot.mptfire.de) and `website/download/`
-(getfireshot.mptfire.de). Staging reuses the landing assets; no separate
-work needed. Deliver files only — the dev wires HTML/CSS.
+
+Targets: `website/landing/` (fireshot.mptfire.de) and `website/download/`
+(getfireshot.mptfire.de); staging reuses the landing assets.
 
 ## Context
 
