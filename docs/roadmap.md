@@ -34,7 +34,7 @@ Done: F0 and F6a (8efa550).
 | **F6b styles** | **Quick Styles + Theme** (Snagit reference): Quick Styles = saved tool-property presets (fill colour, outline, shadow, width) with favourites; Theme = named palette (up to 8 colours) + font + shadow toggle. Enables coloured shapes/text consistently | researched 2026-12-17 (TechSmith Quick Styles/Themes docs); design next |
 | **F9** | **Share to Blossom**: one-click upload of the edited image to a Blossom server, URL copied to clipboard (upload auth signing to design — NIP-98 / bunker) | added 2026-12-17 on owner instruction; research/design pending |
 | F6c | **Snagit-style editor** (history/library, outputs) | largest; likely out of scope for a lightweight tool |
-| M4 rest | Man page, AppStream metainfo (needs screenshot), Flatpak manifest | packaging for v0.1.0 |
+| M4 rest | Man page (data/fireshot.1), AppStream metainfo (validated), Flatpak manifest (draft, not built yet) | DONE 32603d3/6cabe65 |
 
 ## Later
 
