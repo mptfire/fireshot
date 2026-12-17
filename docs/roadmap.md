@@ -54,3 +54,36 @@ Done: F0 and F6a (8efa550).
   submission plan — next session
 - `v0.1.0` tag on owner go (nothing tagged yet; GitHub repo is public, publication recorded as pre-release)
 - AppStream screenshot file (metainfo.xml work)
+
+## Distribution, presence and new platforms (added 2026-12-17)
+
+### GitHub presence
+
+| ID | Item | Note |
+|---|---|---|
+| G1 | Push `main` + `v0.1.0` tag to GitHub (done 2026-12-17) | also pushed to ngit/origin |
+| G2 | GitHub repo polish: About description + topics (`screenshot`, `qt6`, `linux`, `wayland`, `countdown`), README with screenshots (editor light+dark, countdown badge), link to fireshot.mptfire.de | screenshots to be uploaded as docs/screenshots/*.png or via raw URLs |
+| G3 | **Pin the Fireshot repo** on the mptfire GitHub profile | pinning is profile-UI/GraphQL (not REST) — owner action or browser automation |
+| G4 | Enhance the GitHub profile README: add a Fireshot project card (icon, one-liner, screenshot, link) + other projects | mptfire profile |
+
+### Napp version (Verdana Napp) — research
+
+- What: a **kind 35130** Nostr event pointing at a static site, with `action`, `requires`, `mode` tags. Runs inside Verdana (desktop/Android); shares database, feed engine and signer with other napps and can call actions on each other. Each napp has its own origin (own browser storage) and gets `window.nostr`, `window.nostrdb`, `window.napp`.
+- How Fireshot could fit: the browser sandbox cannot capture the OS screen, so a napp would be a **web edition of the Fireshot editor** — open an image (file/clipboard/Blossom URL), annotate (arrow/rect/ellipse/pencil/marker/text/pixelate, colours, undo/redo), save to Blossom / copy; plus tab capture where browser APIs allow (`getDisplayMedia` / extension).
+- Deploy: package the static site, upload files to Blossom servers with the **nsyte CLI** (creates kind 34128 filename→blob events), host via an nsite host; announce the napp (kind 35130) and register in the Verdana launcher.
+- Status: research only (2026-12-17) — prototype after F6b rest.
+
+### Phone / mobile deployment — research options
+
+| Option | How it works | Verdict |
+|---|---|---|
+| Native Android app | Kotlin + MediaProjection (screen capture needs user consent per session), share sheet, editor | full feature, real work |
+| Firefox Android extension (MV3) | `browser.tabs.captureVisibleTab` for page screenshots + editor in a popup/tab; Firefox Android has limited add-on support (early 2026 expansion) | plausible **"not an app" phone route** |
+| PWA / web app | Browser **cannot** capture the OS screen; `getDisplayMedia` is desktop-oriented — on mobile it may pick the tab only or be unavailable. Could be a "photo annotator" for existing images | good as companion, not as capture |
+| Termux + termux-api / Termux widget | Script + home-screen widget calling `termux-screenshot`/intents (Screenshot Tile broadcast) | power-user, needs Termux |
+| Tasker / intent automation | Tasker "Take Screenshot" action, intent broadcast to screenshot-tile apps (e.g. Screenshot Tile (NoRoot)) | automation path |
+| Userscript (Tampermonkey) | in-page screenshot via canvas/DOM capture of the page only | niche |
+| iOS | Shortcuts "Take Screenshot" + share sheet — no third-party screen capture API | Shortcuts only |
+| KDE Connect | phone triggers capture on the Linux desktop (remote trigger from phone) | cheap companion idea |
+
+Recommendation: on a phone the realistic non-app options are the **Firefox Android extension** and the **photo-annotator PWA**; the true "capture anything on the phone" needs the native Android app.
