@@ -1,5 +1,6 @@
 #include "previewwindow.h"
 
+#include <QBuffer>
 #include <QColor>
 #include <QCursor>
 #include <QDateTime>
@@ -26,12 +27,61 @@
 
 namespace {
 constexpr int DefaultHistory = 30;
+// History entries are capped at 250 KB: PNG when it fits, otherwise JPEG
+// (quality lowered, then the image scaled down) until it fits.
+constexpr qint64 HistoryMaxBytes = 250 * 1024;
 const QColor AnnotationColor(255, 106, 61);
 
 QString historyDir()
 {
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
            + QStringLiteral("/history");
+}
+
+// Writes image into dir under base, never larger than HistoryMaxBytes.
+// Returns the path written, or an empty string on failure.
+QString saveHistoryImage(const QImage& image, const QDir& dir, const QString& base)
+{
+    auto writeBytes = [&dir, &base](const QByteArray& bytes, const char* extension) {
+        const QString path = dir.filePath(base + QLatin1Char('.') + QLatin1String(extension));
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) {
+            return QString();
+        }
+        return path;
+    };
+
+    QByteArray png;
+    QBuffer pngBuffer(&png);
+    pngBuffer.open(QIODevice::WriteOnly);
+    image.save(&pngBuffer, "PNG");
+    pngBuffer.close();
+    if (png.size() <= HistoryMaxBytes) {
+        return writeBytes(png, "png");
+    }
+
+    QImage work = image;
+    for (int round = 0; round < 6; ++round) {
+        for (int quality = 90; quality >= 40; quality -= 10) {
+            QByteArray jpeg;
+            QBuffer buffer(&jpeg);
+            buffer.open(QIODevice::WriteOnly);
+            work.save(&buffer, "JPEG", quality);
+            buffer.close();
+            if (jpeg.size() <= HistoryMaxBytes) {
+                return writeBytes(jpeg, "jpg");
+            }
+        }
+        work = work.scaled(work.size() * 3 / 4, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    }
+    // Still over the cap after shrinking: store the smallest attempt anyway so
+    // the history entry is not lost.
+    QByteArray jpeg;
+    QBuffer buffer(&jpeg);
+    buffer.open(QIODevice::WriteOnly);
+    work.save(&buffer, "JPEG", 40);
+    buffer.close();
+    return writeBytes(jpeg, "jpg");
 }
 
 QRectF fitRect(const QSize& imageSize, const QSize& widgetSize)
@@ -356,11 +406,15 @@ void PreviewWindow::saveToHistory(const QImage& image)
         return;
     }
     const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss-zzz"));
-    image.save(dir.filePath(QStringLiteral("fireshot_%1.png").arg(stamp)), "PNG");
+    if (saveHistoryImage(image, dir, QStringLiteral("fireshot_%1").arg(stamp)).isEmpty()) {
+        return;
+    }
 
     // Keep the newest captures only.
-    const QFileInfoList files =
-      dir.entryInfoList({ QStringLiteral("fireshot_*.png") }, QDir::Files, QDir::Time);
+    const QFileInfoList files = dir.entryInfoList(
+      { QStringLiteral("fireshot_*.png"), QStringLiteral("fireshot_*.jpg") },
+      QDir::Files,
+      QDir::Time);
     for (int i = DefaultHistory; i < files.size(); ++i) {
         QFile::remove(files.at(i).absoluteFilePath());
     }
@@ -371,7 +425,10 @@ void PreviewWindow::refreshHistory()
     m_history->blockSignals(true);
     m_history->clear();
     const QDir dir(historyDir());
-    const QFileInfoList files = dir.entryInfoList({ QStringLiteral("fireshot_*.png") }, QDir::Files, QDir::Time);
+    const QFileInfoList files = dir.entryInfoList(
+      { QStringLiteral("fireshot_*.png"), QStringLiteral("fireshot_*.jpg") },
+      QDir::Files,
+      QDir::Time);
     for (const QFileInfo& info : files) {
         const QImage thumb(info.absoluteFilePath());
         if (thumb.isNull()) {

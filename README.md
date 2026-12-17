@@ -39,7 +39,9 @@ Any capture command accepts:
 
 The post-capture **editor** shows the captured image on a canvas with a
 small annotation toolbar (Arrow, Rectangle, Text, Undo / Ctrl+Z) and a strip
-of the last 30 captures along the bottom - click a thumbnail to reopen it.
+of the last 30 captures along the bottom - click a thumbnail to reopen it
+(each history entry is capped at 250 KB: PNG when it fits, otherwise JPEG
+with lowered quality / smaller size).
 **Copy** copies the annotated image to the clipboard and closes (the process
 then stays alive ~300 ms so the clipboard manager can take it), **Save**
 writes to the pictures folder under an automatic name, **Close** or Escape

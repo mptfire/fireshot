@@ -17,6 +17,7 @@ session.
 | — | Post-capture UX research (preview / annotate / editor options) | docs/post-capture-ux-research.md |
 | **F0** | UX fixes: clipboard unticked by default; clipboard grace delay 300 ms; "Show preview after capture" checkbox (on by default) | 8efa550 |
 | **F6a** | **Post-capture preview window** (image + Copy / Save / Close, Ctrl+C / Ctrl+S / Esc; `--preview`) | 8efa550 |
+| **F6b (part)** | **Editor v1**: canvas + annotation tools (Arrow, Rectangle, Text, Undo/Ctrl+Z) + bottom history strip (last 30 captures, click to reopen); launcher settle fix (dialog no longer in the capture) | 2b56a5c |
 
 ## Next (post-capture UX, researched 2026-12-17)
 
@@ -25,7 +26,7 @@ Done: F0 and F6a (8efa550).
 
 | ID | Feature | Note |
 |---|---|---|
-| F6b | **Flameshot-style annotate UI** (arrow, line, rect, ellipse, marker, text, pixelate/blur, numbering, colour, undo/redo) | medium-large; builds on F6a's preview window |
+| F6b (rest) | More annotation tools: line, ellipse, marker/highlighter, pixelate/blur, numbering, colour picker | medium; on the editor canvas |
 | F6c | **Snagit-style editor** (history/library, outputs) | largest; likely out of scope for a lightweight tool |
 | M4 rest | Man page, AppStream metainfo (needs screenshot), Flatpak manifest | packaging for v0.1.0 |
 

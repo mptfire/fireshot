@@ -18,6 +18,7 @@
 #include <QListWidget>
 #include <QPixmap>
 #include <QPushButton>
+#include <QRandomGenerator>
 #include <QSignalSpy>
 #include <QToolButton>
 #include <QSpinBox>
@@ -514,6 +515,7 @@ private Q_SLOTS:
     void closeButtonRejects();
     void shortcutsRaiseTheSameSignals();
     void historyStripShowsTheCurrentCapture();
+    void historyEntryStaysUnder250kb();
     void rectangleToolMarksTheRenderedImageAndUndoRemovesIt();
 };
 
@@ -582,6 +584,27 @@ void TestPreviewWindow::historyStripShowsTheCurrentCapture()
     QVERIFY(list->count() >= 1);
     // The newest entry is the capture that opened the window.
     QVERIFY(list->item(0)->data(Qt::UserRole).toString().endsWith(QStringLiteral(".png")));
+}
+
+void TestPreviewWindow::historyEntryStaysUnder250kb()
+{
+    // Noise does not compress well, so the PNG is far above the cap and the
+    // JPEG fallback has to bring it under.
+    QImage big(1200, 800, QImage::Format_RGB32);
+    QRandomGenerator rng(1234);
+    for (int y = 0; y < big.height(); ++y) {
+        QRgb* line = reinterpret_cast<QRgb*>(big.scanLine(y));
+        for (int x = 0; x < big.width(); ++x) {
+            line[x] = rng.generate();
+        }
+    }
+    PreviewWindow window(big);
+    window.show();
+    auto* list = window.findChild<QListWidget*>(QStringLiteral("historyList"));
+    QVERIFY(list);
+    QVERIFY(list->count() >= 1);
+    const QString path = list->item(0)->data(Qt::UserRole).toString();
+    QVERIFY(QFileInfo(path).size() <= 250 * 1024);
 }
 
 void TestPreviewWindow::rectangleToolMarksTheRenderedImageAndUndoRemovesIt()
