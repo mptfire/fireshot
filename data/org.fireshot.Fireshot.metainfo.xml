@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.fireshot.Fireshot</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Fireshot</name>
+  <summary>Screenshots with a countdown</summary>
+  <description>
+    <p>
+      Fireshot is a lightweight screenshot tool for Linux, written from
+      scratch with Qt 6.
+    </p>
+    <ul>
+      <li>Visible countdown before a delayed capture</li>
+      <li>Auto re-capture: select a region, count down, the screen is
+      captured again and the same region is cropped</li>
+      <li>Editor with arrow, line, rectangle, ellipse, pencil, marker, text
+      and pixelate tools, colours, size, undo and redo</li>
+      <li>History strip of recent captures</li>
+      <li>Wayland (xdg-desktop-portal) and X11 capture</li>
+      <li>Save to file, copy to clipboard or write PNG to stdout</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">org.fireshot.Fireshot.desktop</launchable>
+  <developer id="mptfire">
+    <name>mptfire (Steve)</name>
+  </developer>
+  <url type="homepage">https://fireshot.mptfire.de/</url>
+  <url type="vcs-browser">https://github.com/mptfire/fireshot</url>
+  <url type="bugtracker">https://github.com/mptfire/fireshot/issues</url>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://fireshot.mptfire.de/assets/img/editor.png</image>
+      <caption>The editor with annotation tools, colours and the capture history strip</caption>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.1.0" date="2026-12-17">
+      <description>
+        <p>First release: countdown overlay, auto re-capture, editor with annotation tools, history strip.</p>
+      </description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>fireshot</binary>
+  </provides>
+  <categories>
+    <category>Graphics</category>
+  </categories>
+</component>

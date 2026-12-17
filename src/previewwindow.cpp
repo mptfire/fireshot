@@ -414,7 +414,7 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
   : QDialog(parent)
 {
     setWindowTitle(tr("Fireshot — editor"));
-    resize(980, 720);
+    resize(1100, 760);
 
     // Dark editor theme matching the brand palette.
     setStyleSheet(QStringLiteral(
@@ -543,7 +543,7 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
     m_status->setObjectName(QStringLiteral("statusLabel"));
     optionsRow->addWidget(m_status);
 
-    m_autoClose = new QCheckBox(tr("Close after Copy/Save"), this);
+    m_autoClose = new QCheckBox(tr("Close after copy/save"), this);
     m_autoClose->setObjectName(QStringLiteral("autoCloseCheck"));
     m_autoClose->setChecked(true);
     m_autoClose->setToolTip(tr("Close the editor after Copy or Save; untick to keep it open"));

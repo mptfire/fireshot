@@ -26,6 +26,10 @@ endif()
 include(GNUInstallDirs)
 install(FILES data/org.fireshot.Fireshot.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES data/fireshot.1
+        DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
+install(FILES data/org.fireshot.Fireshot.metainfo.xml
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 # The menu launcher may not search the install prefix's bin directory in its
 # PATH (a user-local install does not), so the desktop entry must point at
 # the installed binary by absolute path. Resolved at install time, so

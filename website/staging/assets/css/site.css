@@ -13,6 +13,8 @@ header.site .brand{font-weight:700;font-size:20px;letter-spacing:.2px}
 header.site nav{margin-left:auto;display:flex;gap:18px}
 .hero{padding:40px 0 8px;text-align:center}
 h1{font-size:40px;margin:16px 0 8px;line-height:1.15}
+.eyebrow{text-transform:uppercase;letter-spacing:.08em;color:var(--accent);font-size:13px;font-weight:600;margin:8px 0 0}
+
 h1 .accent,.accent{color:var(--accent)}
 .sub{color:var(--muted);font-size:19px;max-width:680px;margin:0 auto 28px}
 .cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:0 0 28px}
@@ -25,6 +27,7 @@ h1 .accent,.accent{color:var(--accent)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin:24px 0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
 .card h3{margin:0 0 8px;font-size:17px;color:var(--accent2)}
+.card .feature-icon{width:28px;height:28px;display:block;margin:0 0 10px}
 .card p{margin:0;color:var(--muted);font-size:15px}
 .status{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:24px 0;color:var(--muted);font-size:15px}
 .status b{color:var(--text)}

@@ -13,6 +13,8 @@ header.site .brand{font-weight:700;font-size:20px;letter-spacing:.2px}
 header.site nav{margin-left:auto;display:flex;gap:18px}
 .hero{padding:40px 0 8px;text-align:center}
 h1{font-size:40px;margin:16px 0 8px;line-height:1.15}
+.eyebrow{text-transform:uppercase;letter-spacing:.08em;color:var(--accent);font-size:13px;font-weight:600;margin:8px 0 0}
+
 h1 .accent,.accent{color:var(--accent)}
 .sub{color:var(--muted);font-size:19px;max-width:680px;margin:0 auto 28px}
 .cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:0 0 28px}

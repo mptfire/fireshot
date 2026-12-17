@@ -1,0 +1,73 @@
+.TH FIRESHOT 1 "2026-12-17" "fireshot 0.1.0" "User Commands"
+.SH NAME
+fireshot \- screenshot tool for Linux with a countdown
+.SH SYNOPSIS
+.B fireshot
+.I command
+.RI [ options ]
+.SH DESCRIPTION
+Fireshot captures the screen with an optional visible countdown before the
+capture, and opens an editor for annotation after it. It uses the
+xdg-desktop-portal Screenshot interface on Wayland and Qt's screen grab on
+X11.
+.SH COMMANDS
+.TP
+.B gui
+Show the frozen screen and drag out a region. Enter copies, Ctrl+S saves,
+Esc cancels; arrow keys move, Shift+arrows resize, Ctrl+arrows move by 10.
+With a selection, T starts a 5 second countdown that re-captures the same
+region automatically (so menus and tooltips get into the shot).
+.TP
+.B full
+Capture every screen without interaction.
+.TP
+.B screen
+Capture one monitor (see \fB--number\fR).
+.TP
+.B launcher
+Open the capture window: mode, delay, auto-snap, outputs, one Capture
+button. This is what the menu entry runs.
+.TP
+.B editor
+Open the editor with the newest capture from the history.
+.TP
+.B info
+List the monitors and the capture backend.
+.SH OPTIONS
+.TP
+.BR \-d ", " \-\-delay " <ms>"
+Wait before capturing.
+.TP
+.BR \-\-countdown " <auto|never>"
+Show the countdown overlay during a delay (default auto).
+.TP
+.BR \-\-settle " <ms>"
+Pause between hiding the overlay and capturing (default 250).
+.TP
+.BR \-\-autocapture " <ms>"
+gui only: after the drag, count down and re-capture the region automatically.
+.TP
+.BR \-c ", " \-\-clipboard
+Copy the capture to the clipboard.
+.TP
+.BR \-p ", " \-\-path " <path>"
+Save to a directory or a PNG file; existing files are never overwritten.
+.TP
+.BR \-r ", " \-\-raw
+Write the PNG capture to standard output.
+.TP
+.BR \-\-preview
+After the capture show a preview/editor window with Copy, Save and Close.
+.TP
+.BR \-n ", " \-\-number " <n>"
+Monitor to capture, counted from 0 (screen command).
+.SH ENVIRONMENT
+The capture needs the session's desktop environment to reach the right
+portal backend: XDG_CURRENT_DESKTOP (e.g. KDE) and XDG_SESSION_TYPE.
+.SH EXIT STATUS
+0 success, 1 usage error, 2 capture failed, 3 cancelled.
+.SH FILES
+The capture history is kept in
+.IR $XDG_DATA_HOME/fireshot/Fireshot/history .
+.SH LICENSE
+MIT.
