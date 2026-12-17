@@ -73,6 +73,19 @@ Done: F0 and F6a (8efa550).
 - Deploy: package the static site, upload files to Blossom servers with the **nsyte CLI** (creates kind 34128 filename→blob events), host via an nsite host; announce the napp (kind 35130) and register in the Verdana launcher.
 - Status: research only (2026-12-17) — prototype after F6b rest.
 
+### Owner decisions 2026-12-17
+
+- Fireshot as a **Verdana Napp — NO-GO**. Web version: no sense (owner). Research kept in
+  `docs/napp-napplet-and-heavy-research-2026-12-17.md`.
+
+### Side projects (branch-off candidates, research saved)
+
+| ID | Project | Research result (2026-12-17) |
+|---|---|---|
+| S1 | **Napp Store** — a curated directory / signed-release index for Verdana Napps (kind 35130) | No dedicated Napp Store found; discovery is today via Verdana launcher, eskema/nostrapps (WIP launcher) and napplet.run's port-napp skill → gap/opportunity |
+| S2 | **Napplet Store** — an independent Napplet (NIP-5D) directory | **Exists**: napplet.run/apps ("App store — napplet", curated + signed releases); a side project would be an alternative directory or a NAP-CATALOG indexer |
+| S3 | **Fireshot Heavy** — a full-functioning heavier fork (screen **video capture**, full editor, tray/D-Bus/settings) | considered; branch to a new project, not Fireshot 0.1.x |
+
 ### Phone / mobile deployment — research options
 
 | Option | How it works | Verdict |
