@@ -35,6 +35,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.1" date="2026-12-17">
+      <description>
+        <p>Security and privacy hardening: private history files (0700/0600), hardened portal reply handling, solid Redact tool, stripped export metadata, editor polish.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-17">
       <description>
         <p>First release: countdown overlay, auto re-capture, editor with annotation tools, history strip.</p>

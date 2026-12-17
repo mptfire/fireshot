@@ -2,7 +2,7 @@
 
 All notable changes to Fireshot. Format: Keep a Changelog.
 
-## [0.1.1] — unreleased (security/privacy hardening)
+## [0.1.1] — 2026-12-17
 
 ### Security
 - Capture history is private: `0700` directory and `0600` files created atomically

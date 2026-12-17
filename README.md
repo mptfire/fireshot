@@ -1,7 +1,7 @@
 # Fireshot
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Qt 6 · C++20](https://img.shields.io/badge/Qt%206-C%2B%2B20-success.svg)](#build)
+[![Qt 6 · C++20](https://img.shields.io/badge/Qt%206-C%2B%2B20-success.svg)](#build-from-source)
 [![CI](https://github.com/mptfire/fireshot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mptfire/fireshot/actions/workflows/ci.yml)
 ![Zero telemetry](https://img.shields.io/badge/telemetry-none-success.svg)
 

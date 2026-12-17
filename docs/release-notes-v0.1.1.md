@@ -1,4 +1,4 @@
-# v0.1.1 — security & privacy hardening (release notes draft — staged, not released)
+# v0.1.1 — security & privacy hardening
 
 This release is a security/privacy audit response on top of v0.1.0: no
 feature removals, a set of hardening fixes, and the tests that pin them.
@@ -39,7 +39,7 @@ feature removals, a set of hardening fixes, and the tests that pin them.
 
 ## Verification
 
-- 62 test functions (3 suites) green; 0 build warnings.
+- 65 test functions (3 suites) green; 0 build warnings.
 - `readelf -lWd`: GNU_RELRO, BIND_NOW, GNU_STACK RW (non-exec).
 - Independent senior-dev review: all 10 audit findings closed.
 
