@@ -146,7 +146,7 @@ CaptureWindow::CaptureWindow(QWidget* parent)
     layout->addLayout(form);
     layout->addWidget(m_capture);
 
-    auto* editLast = new QPushButton(tr("Edit last capture"), this);
+    auto* editLast = new QPushButton(tr("Fireshot Editor"), this);
     editLast->setObjectName(QStringLiteral("editLastButton"));
     editLast->setToolTip(tr("Open the editor with the last capture from the history"));
     connect(editLast, &QPushButton::clicked, this, [this] {

@@ -543,6 +543,7 @@ private Q_SLOTS:
     void historyEntryStaysUnder250kb();
     void rectangleToolMarksTheRenderedImageAndUndoRemovesIt();
     void redoRestoresAnUndoneShape();
+    void autoCloseCheckboxGatesClosing();
 };
 
 void TestPreviewWindow::copyButtonRaisesCopyRequested()
@@ -658,6 +659,26 @@ void TestPreviewWindow::rectangleToolMarksTheRenderedImageAndUndoRemovesIt()
     QVERIFY(undoButton);
     QTest::mouseClick(undoButton, Qt::LeftButton);
     QCOMPARE(window.renderedImage(), image);
+}
+
+void TestPreviewWindow::autoCloseCheckboxGatesClosing()
+{
+    QImage image(60, 40, QImage::Format_ARGB32);
+    image.fill(Qt::green);
+    PreviewWindow window(image);
+    window.show();
+    auto* box = window.findChild<QCheckBox*>(QStringLiteral("autoCloseCheck"));
+    QVERIFY(box);
+    QVERIFY(box->isChecked()); // default on
+
+    box->setChecked(false);
+    window.confirmAndClose(QStringLiteral("Copied"), 40);
+    QTest::qWait(200);
+    QVERIFY(window.isVisible()); // stays open
+
+    box->setChecked(true);
+    window.confirmAndClose(QStringLiteral("Copied"), 40);
+    QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), 1000); // closes itself
 }
 
 void TestPreviewWindow::redoRestoresAnUndoneShape()

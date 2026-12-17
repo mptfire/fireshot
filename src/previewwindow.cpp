@@ -1,7 +1,9 @@
 #include "previewwindow.h"
 
 #include <QBuffer>
+#include <QCheckBox>
 #include <QColor>
+#include <QCoreApplication>
 #include <QCursor>
 #include <QDateTime>
 #include <QDir>
@@ -19,6 +21,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPolygonF>
+#include <QProcess>
 #include <QPushButton>
 #include <QScreen>
 #include <QStandardPaths>
@@ -489,9 +492,20 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
     closeButton->setToolTip(tr("Discard (Escape)"));
     connect(closeButton, &QPushButton::clicked, this, &QDialog::reject);
 
+    // Back to the capture start screen (the launcher window).
+    auto* captureButton = new QPushButton(tr("Capture"), this);
+    captureButton->setObjectName(QStringLiteral("captureButton"));
+    captureButton->setToolTip(tr("Close the editor and open the capture window"));
+    connect(captureButton, &QPushButton::clicked, this, [this] {
+        QProcess::startDetached(QCoreApplication::applicationFilePath(),
+                                { QStringLiteral("launcher") });
+        reject();
+    });
+
     toolsRow->addWidget(copyButton);
     toolsRow->addWidget(saveButton);
     toolsRow->addWidget(closeButton);
+    toolsRow->addWidget(captureButton);
 
     // Options row: colour swatches + thickness.
     auto* optionsRow = new QHBoxLayout;
@@ -528,6 +542,12 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
     m_status = new QLabel(this);
     m_status->setObjectName(QStringLiteral("statusLabel"));
     optionsRow->addWidget(m_status);
+
+    m_autoClose = new QCheckBox(tr("Close after Copy/Save"), this);
+    m_autoClose->setObjectName(QStringLiteral("autoCloseCheck"));
+    m_autoClose->setChecked(true);
+    m_autoClose->setToolTip(tr("Close the editor after Copy or Save; untick to keep it open"));
+    optionsRow->addWidget(m_autoClose);
 
     m_history = new QListWidget(this);
     m_history->setObjectName(QStringLiteral("historyList"));
@@ -576,7 +596,14 @@ QString PreviewWindow::latestHistoryImage()
 void PreviewWindow::confirmAndClose(const QString& message, int milliseconds)
 {
     m_status->setText(message);
-    QTimer::singleShot(milliseconds, this, [this] { accept(); });
+    if (autoCloseOnAction()) {
+        QTimer::singleShot(milliseconds, this, [this] { accept(); });
+    }
+}
+
+bool PreviewWindow::autoCloseOnAction() const
+{
+    return m_autoClose && m_autoClose->isChecked();
 }
 
 void PreviewWindow::setTool(Tool tool)

@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QList>
 
+class QCheckBox;
 class QKeyEvent;
 class QLabel;
 class QListWidget;
@@ -35,9 +36,12 @@ public:
     // Directory that holds the capture history.
     static QString historyDirectory();
 
-    // Shows a short confirmation text in the footer and closes the dialog
-    // after the given time (default 700 ms).
+    // Shows a short confirmation text in the footer. When "Close after
+    // Copy/Save" is ticked (the default) the dialog also closes after the
+    // given time; when it is unticked the dialog stays open.
     void confirmAndClose(const QString& message, int milliseconds = 700);
+    // True when the "Close after Copy/Save" box is ticked.
+    bool autoCloseOnAction() const;
 
 signals:
     void copyRequested(const QImage& image);
@@ -62,6 +66,7 @@ private:
     QList<QToolButton*> m_colorButtons;
     QLabel* m_sizeLabel = nullptr;
     QLabel* m_status = nullptr;
+    QCheckBox* m_autoClose = nullptr;
     int m_thicknessIndex = 1;
 };
 

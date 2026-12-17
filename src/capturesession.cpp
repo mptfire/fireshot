@@ -260,10 +260,9 @@ void CaptureSession::showPreview(const QImage& image)
             return;
         }
         report(tr("Copied to the clipboard."));
-        // A short confirmation in the editor, then close; the process stays long
-        // enough for a clipboard manager to take the image.
+        // Confirmation text; closes after it when "Close after Copy/Save" is
+        // ticked, stays open when it is not.
         preview->confirmAndClose(tr("Copied to clipboard"));
-        QTimer::singleShot(1000, this, [this] { finish(ExitSuccess); });
     });
     connect(preview, &PreviewWindow::saveRequested, this, [this, preview](const QImage& annotated) {
         QString error;
@@ -273,9 +272,9 @@ void CaptureSession::showPreview(const QImage& image)
             return;
         }
         report(tr("Saved to %1").arg(target));
-        preview->accept();
-        finish(ExitSuccess);
+        preview->confirmAndClose(tr("Saved to %1").arg(target));
     });
+    connect(preview, &QDialog::accepted, this, [this] { finish(ExitSuccess); });
     // Closing the window or pressing Escape is a discard.
     connect(preview, &QDialog::rejected, this, [this] {
         report(tr("Capture discarded."));
