@@ -20,6 +20,8 @@ session.
 | **F6b (part)** | **Editor v1**: canvas + annotation tools (Arrow, Rectangle, Text, Undo/Ctrl+Z) + bottom history strip (last 30 captures, click to reopen); launcher settle fix (dialog no longer in the capture) | 2b56a5c |
 | — | History entries capped at 250 KB (PNG if it fits, else JPEG quality/size down) | (latest) |
 | **F6b must** | Editor tools: Line, Ellipse, Pencil, Marker, Pixelate; colour swatches (7); size −/+; Redo; dark editor theme; design evaluation doc | (editor v2) |
+| — | Editor polish: Copy/Save/Close order, Copy confirmation, `fireshot editor` + launcher "Edit last capture", launcher 5 s delay switch | d446bb6 |
+| — | Landing review (`docs/landing-review.md`): real screenshot in hero recommended, GIF later | doc |
 
 ## Next (post-capture UX, researched 2026-12-17)
 
