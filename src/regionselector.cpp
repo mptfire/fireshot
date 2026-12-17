@@ -83,6 +83,11 @@ bool RegionSelector::isCountingDown() const
 
 void RegionSelector::accept(Action action)
 {
+    if (!isVisible() || m_selection.isEmpty()) {
+        // A duplicate accept (release followed by a double-click) must not
+        // emit regionChosen twice.
+        return;
+    }
     hide();
     emit regionChosen(toDesktop(m_selection), action);
 }
@@ -197,6 +202,14 @@ void RegionSelector::paintEvent(QPaintEvent*)
         }
         if (pill.left() < 2) {
             pill.moveLeft(m_selection.left() + 6.0);
+        }
+        // Clamped to the widget so edge selections cannot push the digits off
+        // screen.
+        if (pill.right() > rect().right() - 2) {
+            pill.moveRight(rect().right() - 2.0);
+        }
+        if (pill.bottom() > rect().bottom() - 2) {
+            pill.moveBottom(rect().bottom() - 2.0);
         }
         QPainterPath background;
         background.addRoundedRect(pill, pill.height() / 2, pill.height() / 2);

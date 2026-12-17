@@ -54,6 +54,11 @@ private:
 
     QTimer* m_portalTimeout = nullptr;
     QString m_requestPath;
+    // The path the Response signal was subscribed on. The Close target
+    // (m_requestPath) can be updated from the method reply, but the
+    // subscription must always be torn down on the exact path it was set up
+    // on, or the DBus match rule leaks.
+    QString m_subscribedPath;
     bool m_portalPending = false;
 };
 

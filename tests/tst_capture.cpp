@@ -106,6 +106,7 @@ private Q_SLOTS:
     void clickWithoutDragCancels();
     void escapeCancels();
     void autoAcceptChoosesOnRelease();
+    void doubleClickAfterAutoAcceptDoesNotEmitTwice();
     void arrowKeysMoveAndResizeTheSelection();
     void pressTStartsCountdownThenRequestsAutocapture();
     void escapeDuringCountdownAbortsEverything();
@@ -201,6 +202,23 @@ void TestRegionSelector::autoAcceptChoosesOnRelease()
     QCOMPARE(chosenSpy.count(), 1);
     QCOMPARE(chosenSpy.first().at(0).toRect(), QRect(5, 5, 46, 46));
     QCOMPARE(chosenSpy.first().at(1).value<RegionSelector::Action>(), RegionSelector::Action::Save);
+}
+
+void TestRegionSelector::doubleClickAfterAutoAcceptDoesNotEmitTwice()
+{
+    const QRect screenGeometry(0, 0, 400, 300);
+    const ScreenCapture capture = solidCapture(screenGeometry, 1.0, Qt::black);
+    RegionSelector selector(capture, screenGeometry, RegionSelector::Action::Copy);
+    QSignalSpy chosenSpy(&selector, &RegionSelector::regionChosen);
+    selector.showFullScreenOnScreen();
+
+    drag(&selector, QPoint(5, 5), QPoint(50, 50));
+    QCOMPARE(chosenSpy.count(), 1);
+
+    // The release already accepted; a double-click afterwards must not emit
+    // a second regionChosen.
+    QTest::mouseDClick(&selector, Qt::LeftButton, Qt::NoModifier, QPoint(30, 30));
+    QCOMPARE(chosenSpy.count(), 1);
 }
 
 void TestRegionSelector::arrowKeysMoveAndResizeTheSelection()

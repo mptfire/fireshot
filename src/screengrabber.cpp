@@ -169,9 +169,10 @@ void ScreenGrabber::grabWithPortal()
     // lost, and a wildcard match would also catch other applications' request
     // answers and mistake them for ours.
     m_requestPath = portalRequestPath(bus.baseService(), token);
+    m_subscribedPath = m_requestPath;
     m_portalPending = true;
     const bool listening = bus.connect(PortalService,
-                                       m_requestPath,
+                                       m_subscribedPath,
                                        PortalRequestInterface,
                                        QStringLiteral("Response"),
                                        this,
@@ -286,7 +287,7 @@ void ScreenGrabber::stopPortalWatch()
     if (m_portalPending) {
         m_portalPending = false;
         QDBusConnection::sessionBus().disconnect(PortalService,
-                                                 m_requestPath,
+                                                 m_subscribedPath,
                                                  PortalRequestInterface,
                                                  QStringLiteral("Response"),
                                                  this,

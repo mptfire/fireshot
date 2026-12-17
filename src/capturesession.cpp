@@ -81,6 +81,13 @@ void CaptureSession::capture()
     connect(grabber, &ScreenGrabber::finished, this, &CaptureSession::onCaptured);
     connect(grabber, &ScreenGrabber::failed, this, &CaptureSession::onCaptureFailed);
 
+    // An F2 re-grab runs capture() twice on the same session: the previous
+    // watchdog must go, or timers leak and double-fire.
+    if (m_captureWatchdog) {
+        m_captureWatchdog->stop();
+        delete m_captureWatchdog;
+        m_captureWatchdog = nullptr;
+    }
     m_captureWatchdog = new QTimer(this);
     m_captureWatchdog->setSingleShot(true);
     connect(m_captureWatchdog, &QTimer::timeout, this, [this] {
