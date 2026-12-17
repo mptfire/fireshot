@@ -14,7 +14,8 @@ class QSpinBox;
 // Snagit-style capture window: pick mode, delay, auto-snap and outputs, then
 // one button starts the capture. Opening it — the menu entry or
 // `fireshot launcher` — is the desktop-friendly alternative to running
-// commands. The window hides itself while a capture runs and comes back
+// commands. The window hides itself while a capture runs and closes when
+// the capture session has finished, so the application exits fully.
 // afterwards, so several captures can be taken in a row.
 class CaptureWindow : public QDialog
 {

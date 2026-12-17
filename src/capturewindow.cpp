@@ -167,10 +167,10 @@ void CaptureWindow::onCaptureDone(int exitCode)
                              tr("The capture failed. Launched from a terminal, the reason is "
                                 "printed there; menu launches log it to the session journal."));
     }
-    // Back up so the next capture is one click away (Snagit-style repeats).
-    show();
-    raise();
-    activateWindow();
+    // The capture is finished: close the launcher so the application exits
+    // fully. Showing the window again would leave it on screen, where the
+    // next capture could include it.
+    close();
 }
 
 void CaptureWindow::refreshMonitors()
