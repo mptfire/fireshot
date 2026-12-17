@@ -16,6 +16,8 @@ Status: prototype (0.1.0). Not yet licensed; see "License" below.
   anchored on the region; when it ends the screen is captured again and the
   same region is delivered — this is how an open menu or tooltip gets into
   the shot.
+- `launcher`: opens the capture window — mode, delay, auto-snap, outputs and
+  one Capture button. This is what the menu entry runs.
 - `full`: captures every screen without interaction.
 - `screen`: captures one monitor.
 - `info`: lists the monitors and the capture backend.

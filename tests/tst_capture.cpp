@@ -1,17 +1,22 @@
 #include "capturegeometry.h"
+#include "capturewindow.h"
 #include "output.h"
 #include "regionselector.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QColor>
+#include <QComboBox>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QLineEdit>
 #include <QPixmap>
 #include <QSignalSpy>
+#include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -422,6 +427,55 @@ void TestOutput::copyPutsTheImageOnTheClipboard()
     QCOMPARE(pasted.pixelColor(5, 5), QColor(Qt::blue));
 }
 
+// The capture window maps its UI state onto CaptureOptions; the mapping is
+// what a wrong capture would start from, so it is tested directly.
+class TestCaptureWindow : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void uiStateMapsToOptions();
+    void defaultsAreUsable();
+};
+
+void TestCaptureWindow::uiStateMapsToOptions()
+{
+    CaptureWindow window;
+    auto* mode = window.findChild<QComboBox*>(QStringLiteral("modeCombo"));
+    auto* delay = window.findChild<QSpinBox*>(QStringLiteral("delaySpin"));
+    auto* autocapture = window.findChild<QSpinBox*>(QStringLiteral("autocaptureSpin"));
+    auto* clipboard = window.findChild<QCheckBox*>(QStringLiteral("clipboardCheck"));
+    auto* save = window.findChild<QCheckBox*>(QStringLiteral("saveCheck"));
+    auto* path = window.findChild<QLineEdit*>(QStringLiteral("pathEdit"));
+    QVERIFY(mode && delay && autocapture && clipboard && save && path);
+
+    mode->setCurrentIndex(1);
+    delay->setValue(3);
+    autocapture->setValue(5);
+    clipboard->setChecked(false);
+    save->setChecked(true);
+    path->setText(QStringLiteral("/tmp/fireshot-test-out"));
+
+    const CaptureOptions options = window.optionsFromUi();
+    QCOMPARE(options.mode, CaptureMode::Full);
+    QCOMPARE(options.delayMilliseconds, 3000);
+    QCOMPARE(options.autocaptureMilliseconds, 5000);
+    QCOMPARE(options.clipboard, false);
+    QCOMPARE(options.savePath, QStringLiteral("/tmp/fireshot-test-out"));
+}
+
+void TestCaptureWindow::defaultsAreUsable()
+{
+    CaptureWindow window;
+
+    const CaptureOptions options = window.optionsFromUi();
+
+    QCOMPARE(options.mode, CaptureMode::Gui);
+    QCOMPARE(options.delayMilliseconds, 0);
+    QCOMPARE(options.autocaptureMilliseconds, 0);
+    QCOMPARE(options.clipboard, true);
+}
+
 // One main for all test classes; QTEST_MAIN would define it more than once.
 int main(int argc, char** argv)
 {
@@ -437,6 +491,10 @@ int main(int argc, char** argv)
     }
     {
         TestOutput tests;
+        status |= QTest::qExec(&tests, argc, argv);
+    }
+    {
+        TestCaptureWindow tests;
         status |= QTest::qExec(&tests, argc, argv);
     }
     return status;

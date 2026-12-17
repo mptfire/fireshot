@@ -1,5 +1,6 @@
 #include "cli.h"
 
+#include "capturewindow.h"
 #include "capturesession.h"
 #include "screengrabber.h"
 
@@ -8,6 +9,7 @@
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QCursor>
+#include <QDialog>
 #include <QGuiApplication>
 #include <QScreen>
 #include <QTextStream>
@@ -23,6 +25,7 @@ struct ParseResult
     enum class Status { Run, Help, Error } status = Status::Error;
     CaptureOptions options;
     bool listScreens = false;
+    bool launcher = false;
     // Text for standard output when status is Help.
     QString text;
     // Message for standard error when status is Error.
@@ -38,6 +41,7 @@ QString usageText()
         "  gui     Show the screen and drag out a region to capture\n"
         "  full    Capture every screen without interaction\n"
         "  screen  Capture one monitor\n"
+        "  launcher  Open the capture window (mode, delay, outputs)\n"
         "  info    List the monitors and the capture backend\n"
         "\n"
         "The options of a command are listed by: fireshot <command> --help\n");
@@ -130,6 +134,10 @@ ParseResult parse(const QStringList& arguments)
         options.mode = CaptureMode::Full;
     } else if (command == QLatin1String("screen")) {
         options.mode = CaptureMode::Screen;
+    } else if (command == QLatin1String("launcher")) {
+        result.status = ParseResult::Status::Run;
+        result.launcher = true;
+        return result;
     } else if (command.startsWith(QLatin1Char('-'))) {
         result.error = QStringLiteral("The command comes first, for example: fireshot gui --delay 3000");
         return result;
@@ -277,6 +285,12 @@ int run(QApplication& app, const QStringList& arguments)
         QTextStream out(stdout);
         printScreens(out);
         return CaptureSession::ExitSuccess;
+    }
+    if (parsed.launcher) {
+        auto* window = new CaptureWindow;
+        QObject::connect(window, &QDialog::finished, &app, [&app](int) { app.quit(); });
+        window->show();
+        return app.exec();
     }
 
     const CaptureOptions& options = parsed.options;

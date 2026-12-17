@@ -33,7 +33,7 @@ install(FILES data/org.fireshot.Fireshot.desktop
 install(CODE "
     set(_desktop_file \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/applications/org.fireshot.Fireshot.desktop\")
     file(READ \"\${_desktop_file}\" _desktop_content)
-    string(REPLACE \"Exec=fireshot gui\" \"Exec=\${CMAKE_INSTALL_PREFIX}/bin/fireshot gui\" _desktop_content \"\${_desktop_content}\")
+    string(REPLACE \"Exec=fireshot\" \"Exec=\${CMAKE_INSTALL_PREFIX}/bin/fireshot\" _desktop_content \"\${_desktop_content}\")
     string(REPLACE \"TryExec=fireshot\" \"TryExec=\${CMAKE_INSTALL_PREFIX}/bin/fireshot\" _desktop_content \"\${_desktop_content}\")
     file(WRITE \"\${_desktop_file}\" \"\${_desktop_content}\")
 ")
