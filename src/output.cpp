@@ -155,21 +155,29 @@ QImage sanitizeForExport(const QImage& image)
     if (image.isNull()) {
         return QImage();
     }
-    // A freshly allocated buffer filled by QPainter keeps the pixels but carries
-    // none of the source image's tEXt/iTXt metadata (QImage::setText(key, "")
-    // does not remove keys in Qt 6.11).
-    QImage clean(image.size(), image.format());
+    // Work on a DPR-1 copy: QPainter::drawImage honours the source image's
+    // device pixel ratio, so a HiDPI capture would be drawn scaled/clipped.
+    QImage source = image;
+    source.setDevicePixelRatio(1.0);
+    // Convert the colour space on the source pixels before copying, so a
+    // wide-gamut capture keeps its colours after the ICC profile is dropped.
+    if (source.colorSpace().isValid() && source.colorSpace() != QColorSpace::SRgb) {
+        source.convertToColorSpace(QColorSpace::SRgb);
+    }
+
+    // A freshly allocated buffer filled by QPainter (Source composition) keeps
+    // the pixels exactly but carries none of the source's tEXt/iTXt metadata
+    // (QImage::setText(key, "") does not remove keys in Qt 6.11).
+    QImage clean(source.size(), source.format());
     if (clean.isNull()) {
         return QImage();
     }
     clean.fill(Qt::transparent);
     QPainter painter(&clean);
-    painter.drawImage(0, 0, image);
+    painter.setCompositionMode(QPainter::CompositionMode_Source);
+    painter.drawImage(0, 0, source);
     painter.end();
     clean.setDevicePixelRatio(1.0);
-    if (clean.colorSpace().isValid() && clean.colorSpace() != QColorSpace::SRgb) {
-        clean.convertToColorSpace(QColorSpace::SRgb);
-    }
     return clean;
 }
 

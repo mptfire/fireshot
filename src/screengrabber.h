@@ -21,6 +21,11 @@ public:
     static bool usesPortal();
     static QString portalRequestPath(const QString& baseService, const QString& token);
     static QString portalHandleToken();
+    // True when filePath may safely be unlinked after a portal response: a
+    // regular, user-owned, non-symlink file created at/after requestStartedUtc
+    // inside an allowlisted temp/runtime/cache directory (or a fresh
+    // Screenshot* under Pictures), never under the Document Portal's /doc.
+    static bool isSafePortalTempFile(const QString& filePath, const QDateTime& requestStartedUtc);
 
     explicit ScreenGrabber(QObject* parent = nullptr,
                            int portalTimeoutMs = DefaultPortalTimeoutMs);
@@ -43,7 +48,6 @@ private:
     void stopPortalWatch();
     void closePortalRequest(const QString& path);
     void failPortal(const QString& message);
-    bool isSafePortalTempFile(const QString& filePath) const;
 
     int m_portalTimeoutMs = DefaultPortalTimeoutMs;
     QTimer* m_portalTimeout = nullptr;

@@ -1,6 +1,12 @@
 #include "screengrabber.h"
 
 #include <QApplication>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+#include <QTemporaryFile>
 #include <QRegularExpression>
 #include <QSet>
 #include <QString>
@@ -17,6 +23,9 @@ private Q_SLOTS:
     void requestPathFollowsThePortalSpec();
     void differentCallersAndTokensGiveDifferentPaths();
     void tokensStayWithinTheAllowedCharset();
+    void portalTempFileCheckRejectsSymlink();
+    void portalTempFileCheckRejectsStaleFile();
+    void portalTempFileCheckAcceptsFreshTempFile();
 };
 
 void TestPortalHelpers::requestPathFollowsThePortalSpec()
@@ -50,6 +59,54 @@ void TestPortalHelpers::tokensStayWithinTheAllowedCharset()
         seen.insert(token);
     }
     QCOMPARE(seen.size(), 200);
+}
+
+
+void TestPortalHelpers::portalTempFileCheckRejectsSymlink()
+{
+    QTemporaryDir dir;
+    const QString target = dir.filePath(QStringLiteral("target.png"));
+    QFile file(target);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("x");
+    file.close();
+    const QString link = dir.filePath(QStringLiteral("link.png"));
+    QVERIFY(QFile::link(target, link));
+    QVERIFY(QFileInfo(link).isSymLink());
+
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    QVERIFY(!ScreenGrabber::isSafePortalTempFile(link, now));
+}
+
+void TestPortalHelpers::portalTempFileCheckRejectsStaleFile()
+{
+    QTemporaryFile file(QDir::tempPath() + QStringLiteral("/fireshot-portal-old-XXXXXX.png"));
+    QVERIFY(file.open());
+    file.write("x");
+    file.flush();
+    const QString path = file.fileName();
+    // Age the file well past the request window.
+    QVERIFY(file.setFileTime(QDateTime::currentDateTime().addSecs(-3600),
+                             QFileDevice::FileModificationTime));
+    file.close();
+
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    QVERIFY(!ScreenGrabber::isSafePortalTempFile(path, now));
+    file.remove();
+}
+
+void TestPortalHelpers::portalTempFileCheckAcceptsFreshTempFile()
+{
+    QTemporaryFile file(QDir::tempPath() + QStringLiteral("/fireshot-portal-new-XXXXXX.png"));
+    QVERIFY(file.open());
+    file.write("x");
+    file.flush();
+    const QString path = file.fileName();
+
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    QVERIFY(ScreenGrabber::isSafePortalTempFile(path, now));
+    file.close();
+    file.remove();
 }
 
 int main(int argc, char** argv)

@@ -270,7 +270,8 @@ void ScreenGrabber::onScreenshotCallFinished(QDBusPendingCallWatcher* watcher)
     }
 }
 
-bool ScreenGrabber::isSafePortalTempFile(const QString& filePath) const
+bool ScreenGrabber::isSafePortalTempFile(const QString& filePath,
+                                          const QDateTime& requestStartedUtc)
 {
     if (filePath.isEmpty()) {
         return false;
@@ -297,7 +298,7 @@ bool ScreenGrabber::isSafePortalTempFile(const QString& filePath) const
 
     // Must be newly created by this request (2 s tolerance for filesystem mtime granularity).
     const QDateTime mtime = info.lastModified().toUTC();
-    if (!mtime.isValid() || mtime < m_requestStartedUtc.addSecs(-2)) {
+    if (!mtime.isValid() || mtime < requestStartedUtc.addSecs(-2)) {
         return false;
     }
 
@@ -349,7 +350,7 @@ void ScreenGrabber::onPortalResponse(uint response, const QVariantMap& results)
         return;
     }
 
-    if (isSafePortalTempFile(file)) {
+    if (isSafePortalTempFile(file, m_requestStartedUtc)) {
         QFile::remove(file);
     }
 
