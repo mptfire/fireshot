@@ -22,7 +22,7 @@
     </ul>
   </description>
   <launchable type="desktop-id">org.fireshot.Fireshot.desktop</launchable>
-  <developer id="mptfire">
+  <developer id="mptfire.de">
     <name>mptfire (Steve)</name>
   </developer>
   <url type="homepage">https://fireshot.mptfire.de/</url>
