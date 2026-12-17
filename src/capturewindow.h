@@ -41,6 +41,7 @@ private:
     QSpinBox* m_autocapture;
     QCheckBox* m_clipboard;
     QCheckBox* m_save;
+    QCheckBox* m_preview;
     QLineEdit* m_path;
     QPushButton* m_capture;
 };

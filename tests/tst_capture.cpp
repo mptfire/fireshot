@@ -1,6 +1,7 @@
 #include "capturegeometry.h"
 #include "capturewindow.h"
 #include "output.h"
+#include "previewwindow.h"
 #include "regionselector.h"
 
 #include <QApplication>
@@ -15,6 +16,7 @@
 #include <QImage>
 #include <QLineEdit>
 #include <QPixmap>
+#include <QPushButton>
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QTemporaryDir>
@@ -464,13 +466,15 @@ void TestCaptureWindow::uiStateMapsToOptions()
     auto* autocapture = window.findChild<QSpinBox*>(QStringLiteral("autocaptureSpin"));
     auto* clipboard = window.findChild<QCheckBox*>(QStringLiteral("clipboardCheck"));
     auto* save = window.findChild<QCheckBox*>(QStringLiteral("saveCheck"));
+    auto* preview = window.findChild<QCheckBox*>(QStringLiteral("previewCheck"));
     auto* path = window.findChild<QLineEdit*>(QStringLiteral("pathEdit"));
-    QVERIFY(mode && delay && autocapture && clipboard && save && path);
+    QVERIFY(mode && delay && autocapture && clipboard && save && preview && path);
 
     mode->setCurrentIndex(1);
     delay->setValue(3);
     autocapture->setValue(5);
     clipboard->setChecked(false);
+    preview->setChecked(false);
     save->setChecked(true);
     path->setText(QStringLiteral("/tmp/fireshot-test-out"));
 
@@ -479,6 +483,7 @@ void TestCaptureWindow::uiStateMapsToOptions()
     QCOMPARE(options.delayMilliseconds, 3000);
     QCOMPARE(options.autocaptureMilliseconds, 5000);
     QCOMPARE(options.clipboard, false);
+    QCOMPARE(options.preview, false);
     QCOMPARE(options.savePath, QStringLiteral("/tmp/fireshot-test-out"));
 }
 
@@ -491,7 +496,75 @@ void TestCaptureWindow::defaultsAreUsable()
     QCOMPARE(options.mode, CaptureMode::Gui);
     QCOMPARE(options.delayMilliseconds, 0);
     QCOMPARE(options.autocaptureMilliseconds, 0);
-    QCOMPARE(options.clipboard, true);
+    // F0: a drag must not silently auto-commit; the preview lets the user decide.
+    QCOMPARE(options.clipboard, false);
+    QCOMPARE(options.preview, true);
+}
+
+// The post-capture preview window: buttons and shortcuts raise the right signal.
+class TestPreviewWindow : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void copyButtonRaisesCopyRequested();
+    void saveButtonRaisesSaveRequested();
+    void closeButtonRejects();
+    void shortcutsRaiseTheSameSignals();
+};
+
+void TestPreviewWindow::copyButtonRaisesCopyRequested()
+{
+    QImage image(40, 30, QImage::Format_ARGB32);
+    image.fill(Qt::red);
+    PreviewWindow window(image);
+    window.show();
+    QSignalSpy copySpy(&window, &PreviewWindow::copyRequested);
+    auto* button = window.findChild<QPushButton*>(QStringLiteral("copyButton"));
+    QVERIFY(button);
+    QTest::mouseClick(button, Qt::LeftButton);
+    QCOMPARE(copySpy.count(), 1);
+}
+
+void TestPreviewWindow::saveButtonRaisesSaveRequested()
+{
+    QImage image(40, 30, QImage::Format_ARGB32);
+    PreviewWindow window(image);
+    window.show();
+    QSignalSpy saveSpy(&window, &PreviewWindow::saveRequested);
+    auto* button = window.findChild<QPushButton*>(QStringLiteral("saveButton"));
+    QVERIFY(button);
+    QTest::mouseClick(button, Qt::LeftButton);
+    QCOMPARE(saveSpy.count(), 1);
+}
+
+void TestPreviewWindow::closeButtonRejects()
+{
+    QImage image(40, 30, QImage::Format_ARGB32);
+    PreviewWindow window(image);
+    window.show();
+    QSignalSpy rejectedSpy(&window, &QDialog::rejected);
+    auto* button = window.findChild<QPushButton*>(QStringLiteral("closeButton"));
+    QVERIFY(button);
+    QTest::mouseClick(button, Qt::LeftButton);
+    QCOMPARE(rejectedSpy.count(), 1);
+}
+
+void TestPreviewWindow::shortcutsRaiseTheSameSignals()
+{
+    QImage image(40, 30, QImage::Format_ARGB32);
+    PreviewWindow window(image);
+    window.show();
+    QSignalSpy copySpy(&window, &PreviewWindow::copyRequested);
+    QSignalSpy saveSpy(&window, &PreviewWindow::saveRequested);
+    QSignalSpy rejectedSpy(&window, &QDialog::rejected);
+
+    QTest::keyClick(&window, Qt::Key_C, Qt::ControlModifier);
+    QCOMPARE(copySpy.count(), 1);
+    QTest::keyClick(&window, Qt::Key_S, Qt::ControlModifier);
+    QCOMPARE(saveSpy.count(), 1);
+    QTest::keyClick(&window, Qt::Key_Escape);
+    QCOMPARE(rejectedSpy.count(), 1);
 }
 
 // One main for all test classes; QTEST_MAIN would define it more than once.
@@ -513,6 +586,10 @@ int main(int argc, char** argv)
     }
     {
         TestCaptureWindow tests;
+        status |= QTest::qExec(&tests, argc, argv);
+    }
+    {
+        TestPreviewWindow tests;
         status |= QTest::qExec(&tests, argc, argv);
     }
     return status;

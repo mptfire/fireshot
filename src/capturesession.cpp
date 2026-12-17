@@ -3,6 +3,7 @@
 #include "countdownbadge.h"
 #include "countdowncontroller.h"
 #include "output.h"
+#include "previewwindow.h"
 #include "screengrabber.h"
 
 #include <QCursor>
@@ -15,6 +16,9 @@
 namespace {
 // The portal may show a consent dialog; give the user time to answer it.
 constexpr int CaptureTimeoutMs = 3 * 60 * 1000;
+// Klipper (and other clipboard managers) need a moment to grab a newly set
+// clipboard image; exiting in the same event-loop turn loses it.
+constexpr int ClipboardGraceMs = 300;
 
 void report(const QString& text)
 {
@@ -160,9 +164,10 @@ void CaptureSession::selectRegion(const ScreenCapture& capture)
 {
     m_capture = capture;
 
-    // With an output chosen on the command line, a finished drag is enough.
+    // With an output chosen on the command line, or a preview following, a
+    // finished drag is enough.
     std::optional<RegionSelector::Action> autoAccept;
-    if (!m_options.savePath.isEmpty() || m_options.clipboard) {
+    if (m_options.preview || !m_options.savePath.isEmpty() || m_options.clipboard) {
         autoAccept = RegionSelector::Action::Copy;
     }
 
@@ -195,6 +200,13 @@ void CaptureSession::selectRegion(const ScreenCapture& capture)
 
 void CaptureSession::deliver(const QImage& image, RegionSelector::Action action)
 {
+    // F6a: the preview replaces the immediate write/copy. --raw stays direct
+    // because it exists for scripts.
+    if (m_options.preview && !m_options.raw) {
+        showPreview(image);
+        return;
+    }
+
     // In Gui mode without a flag, the key the user pressed decides.
     const bool chosenInGui = m_options.mode == CaptureMode::Gui;
     const bool save = !m_options.savePath.isEmpty() || (chosenInGui && action == RegionSelector::Action::Save);
@@ -224,8 +236,56 @@ void CaptureSession::deliver(const QImage& image, RegionSelector::Action action)
     }
     if (!ok) {
         report(error);
+        finish(ExitFailure);
+        return;
     }
-    finish(ok ? ExitSuccess : ExitFailure);
+    if (copy) {
+        finishAfterClipboardGrace();
+    } else {
+        finish(ExitSuccess);
+    }
+}
+
+void CaptureSession::showPreview(const QImage& image)
+{
+    auto* preview = new PreviewWindow(image);
+    preview->setAttribute(Qt::WA_DeleteOnClose);
+
+    connect(preview, &PreviewWindow::copyRequested, this, [this, preview, image] {
+        QString error;
+        if (!Output::copyToClipboard(image, &error)) {
+            report(error);
+            return;
+        }
+        report(tr("Copied to the clipboard."));
+        preview->accept();
+        finishAfterClipboardGrace();
+    });
+    connect(preview, &PreviewWindow::saveRequested, this, [this, preview, image] {
+        QString error;
+        const QString target = Output::targetFilePath(Output::defaultDirectory(), &error);
+        if (target.isEmpty() || !Output::writeToPath(image, target, &error)) {
+            report(error);
+            return;
+        }
+        report(tr("Saved to %1").arg(target));
+        preview->accept();
+        finish(ExitSuccess);
+    });
+    // Closing the window or pressing Escape is a discard.
+    connect(preview, &QDialog::rejected, this, [this] {
+        report(tr("Capture discarded."));
+        finish(ExitCancelled);
+    });
+
+    preview->show();
+    preview->raise();
+    preview->activateWindow();
+}
+
+void CaptureSession::finishAfterClipboardGrace()
+{
+    QTimer::singleShot(ClipboardGraceMs, this, [this] { finish(ExitSuccess); });
 }
 
 void CaptureSession::finish(int exitCode)

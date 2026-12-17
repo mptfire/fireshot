@@ -35,6 +35,9 @@ struct CaptureOptions
     bool clipboard = false;
     // Write the PNG capture to standard output.
     bool raw = false;
+    // F6a: after a capture show a preview window with Copy / Save / Close
+    // instead of writing or copying straight away.
+    bool preview = false;
 };
 
 // Runs one capture from start to exit code: optional countdown, screen grab,
@@ -60,6 +63,10 @@ private:
     void selectRegion(const ScreenCapture& capture);
     void onAutocaptureRequested(const QRect& desktopRegion, RegionSelector::Action action);
     void deliver(const QImage& image, RegionSelector::Action action);
+    void showPreview(const QImage& image);
+    // Ends the session after a short pause so a clipboard manager has time to
+    // take the image before the process exits.
+    void finishAfterClipboardGrace();
     void finish(int exitCode);
 
     const CaptureOptions m_options;

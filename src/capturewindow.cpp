@@ -66,10 +66,13 @@ CaptureWindow::CaptureWindow(QWidget* parent)
 
     m_clipboard = new QCheckBox(tr("Copy to clipboard"), this);
     m_clipboard->setObjectName(QStringLiteral("clipboardCheck"));
-    m_clipboard->setChecked(true);
 
     m_save = new QCheckBox(tr("Save to folder"), this);
     m_save->setObjectName(QStringLiteral("saveCheck"));
+
+    m_preview = new QCheckBox(tr("Show preview after capture"), this);
+    m_preview->setObjectName(QStringLiteral("previewCheck"));
+    m_preview->setChecked(true);
 
     m_path = new QLineEdit(Output::defaultDirectory(), this);
     m_path->setObjectName(QStringLiteral("pathEdit"));
@@ -106,6 +109,7 @@ CaptureWindow::CaptureWindow(QWidget* parent)
     form->addRow(tr("Monitor:"), m_monitor);
     form->addRow(tr("Delay before capture:"), m_delay);
     form->addRow(tr("Auto-snap after region:"), m_autocapture);
+    form->addRow(QString(), m_preview);
     form->addRow(QString(), m_clipboard);
     form->addRow(QString(), m_save);
     form->addRow(tr("Folder:"), saveRow);
@@ -127,6 +131,7 @@ CaptureOptions CaptureWindow::optionsFromUi() const
     options.delayMilliseconds = m_delay->value() * 1000;
     options.autocaptureMilliseconds = m_autocapture->value() * 1000;
     options.clipboard = m_clipboard->isChecked();
+    options.preview = m_preview->isChecked();
     options.savePath = m_save->isChecked() ? m_path->text() : QString();
     return options;
 }
@@ -135,11 +140,13 @@ void CaptureWindow::onCaptureClicked()
 {
     const CaptureOptions options = optionsFromUi();
 
-    if (options.mode != CaptureMode::Gui && !options.clipboard && options.savePath.isEmpty()) {
+    if (options.mode != CaptureMode::Gui && !options.preview && !options.clipboard
+        && options.savePath.isEmpty()) {
         QMessageBox::warning(this,
                              tr("Fireshot"),
                              tr("Full-screen and monitor captures need an output: "
-                                "pick \"Copy to clipboard\" or \"Save to folder\"."));
+                                "pick \"Show preview\", \"Copy to clipboard\" or "
+                                "\"Save to folder\"."));
         return;
     }
 

@@ -172,6 +172,9 @@ ParseResult parse(const QStringList& arguments)
                                         QStringLiteral("path"));
     const QCommandLineOption rawOption({ QStringLiteral("r"), QStringLiteral("raw") },
                                        QStringLiteral("Write the PNG capture to standard output."));
+    const QCommandLineOption previewOption(
+      QStringLiteral("preview"),
+      QStringLiteral("Show a preview window with Copy / Save / Close after the capture."));
     const QCommandLineOption numberOption({ QStringLiteral("n"), QStringLiteral("number") },
                                           QStringLiteral("Monitor to capture, counted from 0. See: fireshot info"),
                                           QStringLiteral("n"));
@@ -185,7 +188,8 @@ ParseResult parse(const QStringList& arguments)
                         settleOption,
                         clipboardOption,
                         pathOption,
-                        rawOption });
+                        rawOption,
+                        previewOption });
     if (options.mode == CaptureMode::Screen) {
         parser.addOption(numberOption);
     }
@@ -254,6 +258,7 @@ ParseResult parse(const QStringList& arguments)
     options.clipboard = parser.isSet(clipboardOption);
     options.savePath = parser.value(pathOption);
     options.raw = parser.isSet(rawOption);
+    options.preview = parser.isSet(previewOption);
     if (parser.isSet(autocaptureOption)
         && !parseMilliseconds(parser, autocaptureOption, &options.autocaptureMilliseconds, &result.error)) {
         return result;
@@ -295,9 +300,9 @@ int run(QApplication& app, const QStringList& arguments)
 
     const CaptureOptions& options = parsed.options;
     if (options.mode != CaptureMode::Gui
-        && options.savePath.isEmpty() && !options.clipboard && !options.raw) {
+        && options.savePath.isEmpty() && !options.clipboard && !options.raw && !options.preview) {
         QTextStream err(stderr);
-        err << "fireshot: choose at least one of --path, --clipboard or --raw.\n";
+        err << "fireshot: choose at least one of --path, --clipboard, --raw or --preview.\n";
         err.flush();
         return ExitUsage;
     }
