@@ -12,7 +12,9 @@ session.
 | M1–M3 | Wayland portal capture, X11, region, file/clipboard/stdout | verified |
 | M4 (part) | Icon, desktop file, install rules, README hero, icon kit, website assets | 50263e0, d60fe4e |
 | M5 (part) | MIT licence | LICENSE |
-| — | Websites live: fireshot / getfireshot / staging.fireshot.mptfire.de | afed3b1 |
+| — | Websites live: fireshot / getfireshot / staging.fireshot.mptfire.de (staging unlinked, noindex) | afed3b1, 9a98d6d |
+| — | Source public: **GitHub** github.com/mptfire/fireshot · **ngit/Nostr** (gitworkshop link in site footers) | 7fa0955 |
+| — | Post-capture UX research (preview / annotate / editor options) | docs/post-capture-ux-research.md |
 
 ## Next (post-capture UX, researched 2026-12-17)
 
@@ -25,6 +27,7 @@ Recommendation: build F6a now, design for F6b, skip F6c.
 | F6a | Post-capture **preview window** (image + Copy / Save / Close) | ~1 session |
 | F6b | **Flameshot-style annotate UI** (arrow, line, rect, ellipse, marker, text, pixelate/blur, numbering, colour, undo/redo) | medium-large; builds on F6a |
 | F6c | **Snagit-style editor** (history/library, outputs) | largest; likely out of scope for a lightweight tool |
+| M4 rest | Man page, AppStream metainfo (needs screenshot), Flatpak manifest | packaging for v0.1.0 |
 
 ## Later
 
@@ -41,5 +44,5 @@ Recommendation: build F6a now, design for F6b, skip F6c.
 - F6a / F6b scope and timing
 - F8 extension scope (capture modes, outputs, reuse of the Fireshot core) and store
   submission plan — next session
-- `v0.1.0` tag on owner go
+- `v0.1.0` tag on owner go (nothing tagged yet; GitHub repo is public, publication recorded as pre-release)
 - AppStream screenshot file (metainfo.xml work)
