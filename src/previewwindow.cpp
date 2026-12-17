@@ -416,16 +416,8 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
     setWindowTitle(tr("Fireshot — editor"));
     resize(1100, 760);
 
-    // Dark editor theme matching the brand palette.
-    setStyleSheet(QStringLiteral(
-      "QDialog { background: #1c1815; color: #f2ece7; }"
-      "QLabel { color: #b8aca3; }"
-      "QToolButton, QPushButton { background: #2a2320; color: #f2ece7; border: 1px solid #4a3d35;"
-      " border-radius: 6px; padding: 4px 8px; }"
-      "QToolButton:hover, QPushButton:hover { border-color: #ff6a3d; }"
-      "QToolButton:checked { background: #ff6a3d; color: #1a0e08; border-color: #ff6a3d; }"
-      "QPushButton#copyButton { background: #ff6a3d; color: #1a0e08; font-weight: 700; }"
-      "QListWidget { background: #241d19; border: 1px solid #332a24; }"));
+    // Light theme is the default; the Dark theme tick box switches at runtime.
+    applyTheme(false);
 
     m_canvas = new CanvasView(this);
     m_canvas->setImage(image);
@@ -549,6 +541,12 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
     m_autoClose->setToolTip(tr("Close the editor after Copy or Save; untick to keep it open"));
     optionsRow->addWidget(m_autoClose);
 
+    m_themeToggle = new QCheckBox(tr("Dark theme"), this);
+    m_themeToggle->setObjectName(QStringLiteral("themeToggle"));
+    m_themeToggle->setToolTip(tr("Switch between the light (default) and dark editor theme"));
+    connect(m_themeToggle, &QCheckBox::toggled, this, [this](bool dark) { applyTheme(dark); });
+    optionsRow->addWidget(m_themeToggle);
+
     m_history = new QListWidget(this);
     m_history->setObjectName(QStringLiteral("historyList"));
     m_history->setViewMode(QListView::IconMode);
@@ -604,6 +602,33 @@ void PreviewWindow::confirmAndClose(const QString& message, int milliseconds)
 bool PreviewWindow::autoCloseOnAction() const
 {
     return m_autoClose && m_autoClose->isChecked();
+}
+
+void PreviewWindow::applyTheme(bool dark)
+{
+    if (dark) {
+        setStyleSheet(QStringLiteral(
+          "QDialog { background: #1c1815; color: #f2ece7; }"
+          "QLabel { color: #b8aca3; }"
+          "QCheckBox { color: #f2ece7; font-size: 13px; }"
+          "QToolButton, QPushButton { background: #2a2320; color: #f2ece7; border: 1px solid #4a3d35;"
+          " border-radius: 6px; padding: 4px 8px; }"
+          "QToolButton:hover, QPushButton:hover { border-color: #ff6a3d; }"
+          "QToolButton:checked { background: #ff6a3d; color: #1a0e08; border-color: #ff6a3d; }"
+          "QPushButton#copyButton { background: #ff6a3d; color: #1a0e08; font-weight: 700; }"
+          "QListWidget { background: #241d19; border: 1px solid #332a24; }"));
+    } else {
+        setStyleSheet(QStringLiteral(
+          "QDialog { background: #f3f0ec; color: #1f1a16; }"
+          "QLabel { color: #5a5148; }"
+          "QCheckBox { color: #1f1a16; font-size: 13px; }"
+          "QToolButton, QPushButton { background: #ffffff; color: #1f1a16; border: 1px solid #cfc6bd;"
+          " border-radius: 6px; padding: 4px 8px; }"
+          "QToolButton:hover, QPushButton:hover { border-color: #ff6a3d; }"
+          "QToolButton:checked { background: #ff6a3d; color: #1a0e08; border-color: #ff6a3d; }"
+          "QPushButton#copyButton { background: #ff6a3d; color: #1a0e08; font-weight: 700; }"
+          "QListWidget { background: #ffffff; border: 1px solid #cfc6bd; }"));
+    }
 }
 
 void PreviewWindow::setTool(Tool tool)

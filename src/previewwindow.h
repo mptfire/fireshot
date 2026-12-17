@@ -55,6 +55,7 @@ private:
     void setColor(const QColor& color);
     void setColorChecked(const QColor& color);
     void stepThickness(int direction);
+    void applyTheme(bool dark);
     void onHistoryClicked(int row);
     void saveToHistory(const QImage& image);
     void refreshHistory();
@@ -67,6 +68,7 @@ private:
     QLabel* m_sizeLabel = nullptr;
     QLabel* m_status = nullptr;
     QCheckBox* m_autoClose = nullptr;
+    QCheckBox* m_themeToggle = nullptr;
     int m_thicknessIndex = 1;
 };
 

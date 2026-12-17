@@ -544,6 +544,7 @@ private Q_SLOTS:
     void rectangleToolMarksTheRenderedImageAndUndoRemovesIt();
     void redoRestoresAnUndoneShape();
     void autoCloseCheckboxGatesClosing();
+    void themeToggleDefaultsToLightAndSwitches();
 };
 
 void TestPreviewWindow::copyButtonRaisesCopyRequested()
@@ -659,6 +660,22 @@ void TestPreviewWindow::rectangleToolMarksTheRenderedImageAndUndoRemovesIt()
     QVERIFY(undoButton);
     QTest::mouseClick(undoButton, Qt::LeftButton);
     QCOMPARE(window.renderedImage(), image);
+}
+
+void TestPreviewWindow::themeToggleDefaultsToLightAndSwitches()
+{
+    QImage image(60, 40, QImage::Format_ARGB32);
+    image.fill(Qt::gray);
+    PreviewWindow window(image);
+    window.show();
+    auto* box = window.findChild<QCheckBox*>(QStringLiteral("themeToggle"));
+    QVERIFY(box);
+    QVERIFY(!box->isChecked());                       // light is the default
+    QVERIFY(window.styleSheet().contains(QStringLiteral("#f3f0ec")));
+    box->setChecked(true);
+    QVERIFY(window.styleSheet().contains(QStringLiteral("#1c1815")));
+    box->setChecked(false);
+    QVERIFY(window.styleSheet().contains(QStringLiteral("#f3f0ec")));
 }
 
 void TestPreviewWindow::autoCloseCheckboxGatesClosing()
