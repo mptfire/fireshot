@@ -1,8 +1,10 @@
 # Deploying the three Fireshot sites
 
-## DNS (already added by the owner)
+**Status: DEPLOYED 2026-12-17** — all three live over HTTPS with Let's
+Encrypt certificates: `fireshot.mptfire.de`, `getfireshot.mptfire.de`,
+`staging.fireshot.mptfire.de`.
 
-Zone: mptfire.de (assumed from the CCP paste — confirm). TTL 86400:
+## DNS (owner, netcup CloudDNS, zone mptfire.de, TTL 86400)
 
 | Host | Type | Target |
 |---|---|---|
@@ -10,73 +12,55 @@ Zone: mptfire.de (assumed from the CCP paste — confirm). TTL 86400:
 | getfireshot | A | 178.254.39.208 |
 | staging.fireshot | A | 178.254.39.208 |
 
-## Vhost roots
+## Server facts (ecoblu, 178.254.39.208, user billy, key ~/.ssh/oracle_key)
 
-| Site | Root in this repo | Server path (suggestion) |
-|---|---|---|
-| fireshot.mptfire.de | `website/landing/` | /var/www/fireshot/landing |
-| getfireshot.mptfire.de | `website/download/` | /var/www/fireshot/download |
-| staging.fireshot.mptfire.de | `website/staging/` | /var/www/fireshot/staging |
+- Caddy runs in the Docker container `caddy` (compose project `matrix`,
+  `restart: unless-stopped`).
+- Caddyfile: `/opt/matrix/caddy/config/Caddyfile` (mounted as `/etc/caddy`).
+- Compose: `/opt/matrix/docker-compose.yml`. Site roots are mounted
+  read-only into the container, one mount per host.
+- Site roots (owned `billy:billy`; `/srv` itself is root-owned, so `mkdir`
+  needs sudo):
+  - `/srv/fireshot.mptfire.de` ← `website/landing/`
+  - `/srv/getfireshot.mptfire.de` ← `website/download/`
+  - `/srv/staging.fireshot.mptfire.de` ← `website/staging/`
+- HTTP → HTTPS is Caddy's automatic 308. All three send HSTS, CSP and the
+  same header set as the nbrowserextstore sites; staging adds
+  `X-Robots-Tag: noindex, nofollow`.
 
-Each directory is self-contained (its own `assets/`), so any of them can be
-served as a vhost root directly.
-
-## Server stack — CONFIRMED Caddy (probed 2026-12-17)
-
-`178.254.39.208` runs **Caddy** (Server header on the 308 redirects;
-firemolly.mptfire.de is served by it). Caddy auto-obtains Let's Encrypt
-certificates for any hostname added to the Caddyfile, so the deploy is:
-upload the three roots, add three site blocks, reload.
-
-## Upload
+## Redeploying content (normal update)
 
 ```sh
-ssh USER@178.254.39.208 'mkdir -p /srv/fireshot/{landing,download,staging}'
-rsync -a --delete website/landing/  USER@178.254.39.208:/srv/fireshot/landing/
-rsync -a --delete website/download/ USER@178.254.39.208:/srv/fireshot/download/
-rsync -a --delete website/staging/  USER@178.254.39.208:/srv/fireshot/staging/
+cd ~/Blitzwolf/dev/fireshot
+rsync -a --delete -e "ssh -i ~/.ssh/oracle_key" website/landing/  billy@178.254.39.208:/srv/fireshot.mptfire.de/
+rsync -a --delete -e "ssh -i ~/.ssh/oracle_key" website/download/ billy@178.254.39.208:/srv/getfireshot.mptfire.de/
+rsync -a --delete -e "ssh -i ~/.ssh/oracle_key" website/staging/  billy@178.254.39.208:/srv/staging.fireshot.mptfire.de/
 ```
 
-## Caddyfile (append + reload)
+No Caddy restart is needed for content: the roots are mounted read-only and
+Caddy serves changed files immediately.
 
-```caddyfile
-fireshot.mptfire.de {
-    root * /srv/fireshot/landing
-    file_server
-}
-getfireshot.mptfire.de {
-    root * /srv/fireshot/download
-    file_server
-}
-staging.fireshot.mptfire.de {
-    root * /srv/fireshot/staging
-    file_server
-}
-```
+## First-time host setup (done 2026-12-17)
+
+1. `sudo mkdir -p /srv/{fireshot,getfireshot,staging.fireshot}.mptfire.de`
+   then `sudo chown billy:billy` the three dirs.
+2. Append the three site blocks to `/opt/matrix/caddy/config/Caddyfile`
+   (root `* /srv/<host>`, header block, `file_server`), validate with
+   `docker exec caddy caddy validate --config /etc/caddy/Caddyfile`.
+3. Add one read-only mount per host to the `caddy` service in
+   `/opt/matrix/docker-compose.yml`:
+   `- /srv/<host>:/srv/<host>:ro`.
+4. `docker compose -f /opt/matrix/docker-compose.yml up -d caddy`
+   (recreates the container with the mounts; ~ seconds of downtime).
+   The certificate is then obtained automatically on the first HTTPS request.
+
+Backups were kept next to both files as `*.bak.<timestamp>`.
+
+## Verification
 
 ```sh
-# systemd install:      systemctl reload caddy
-# docker install:       docker exec <caddy> caddy reload --config /etc/caddy/Caddyfile
-# validate first:       caddy validate --config /etc/caddy/Caddyfile
-```
-
-Certificates are automatic (ACME HTTP-01; port 80 already redirects). The
-staging site is `noindex, nofollow` with a disallow-all robots.txt and can
-additionally sit behind basic auth or an IP allowlist.
-
-## nginx (alternative, only if Caddy is replaced)
-
-```nginx
-server {
-    listen 80;
-    server_name fireshot.mptfire.de;
-    root /var/www/fireshot/landing;
-    index index.html;
-}
-# repeat for getfireshot.mptfire.de -> .../download
-# and        staging.fireshot.mptfire.de -> .../staging
-```
-
-```sh
-certbot --nginx -d fireshot.mptfire.de -d getfireshot.mptfire.de -d staging.fireshot.mptfire.de
+for h in fireshot getfireshot staging.fireshot; do
+  curl -sS -o /dev/null -w "$h.mptfire.de: %{http_code} cert_ok=%{ssl_verify_result}\n" "https://$h.mptfire.de/"
+done
+# expected: 200 cert_ok=0 for all three; staging HTTP header x-robots-tag: noindex, nofollow
 ```
