@@ -459,6 +459,7 @@ class TestCaptureWindow : public QObject
 private Q_SLOTS:
     void uiStateMapsToOptions();
     void defaultsAreUsable();
+    void delayToggleTurnsFiveSecondsOnAndOff();
 };
 
 void TestCaptureWindow::uiStateMapsToOptions()
@@ -488,6 +489,30 @@ void TestCaptureWindow::uiStateMapsToOptions()
     QCOMPARE(options.clipboard, false);
     QCOMPARE(options.preview, false);
     QCOMPARE(options.savePath, QStringLiteral("/tmp/fireshot-test-out"));
+}
+
+void TestCaptureWindow::delayToggleTurnsFiveSecondsOnAndOff()
+{
+    CaptureWindow window;
+    auto* toggle = window.findChild<QCheckBox*>(QStringLiteral("delayToggleCheck"));
+    auto* delay = window.findChild<QSpinBox*>(QStringLiteral("delaySpin"));
+    QVERIFY(toggle && delay);
+
+    QCOMPARE(delay->value(), 0);
+    QCOMPARE(toggle->isChecked(), false);
+
+    toggle->setChecked(true);
+    QCOMPARE(delay->value(), 5);
+    QCOMPARE(window.optionsFromUi().delayMilliseconds, 5000);
+
+    // Seconds stay adjustable while the toggle is on.
+    delay->setValue(7);
+    QCOMPARE(window.optionsFromUi().delayMilliseconds, 7000);
+    QCOMPARE(toggle->isChecked(), true);
+
+    toggle->setChecked(false);
+    QCOMPARE(delay->value(), 0);
+    QCOMPARE(window.optionsFromUi().delayMilliseconds, 0);
 }
 
 void TestCaptureWindow::defaultsAreUsable()

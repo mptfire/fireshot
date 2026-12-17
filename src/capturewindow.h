@@ -39,6 +39,7 @@ private:
     QComboBox* m_mode;
     QComboBox* m_monitor;
     QSpinBox* m_delay;
+    QCheckBox* m_delayToggle;
     QSpinBox* m_autocapture;
     QCheckBox* m_clipboard;
     QCheckBox* m_save;

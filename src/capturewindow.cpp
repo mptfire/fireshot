@@ -1,9 +1,11 @@
 #include "capturewindow.h"
 
 #include "output.h"
+#include "previewwindow.h"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QCursor>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -12,6 +14,7 @@
 #include <QIcon>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QProcess>
 #include <QPushButton>
 #include <QScreen>
 #include <QShowEvent>
@@ -57,6 +60,27 @@ CaptureWindow::CaptureWindow(QWidget* parent)
     m_delay->setRange(0, 60);
     m_delay->setSuffix(tr(" s"));
     m_delay->setSpecialValueText(tr("No delay"));
+
+    // Quick switch: 5 s on/off, seconds still adjustable in the spin box.
+    m_delayToggle = new QCheckBox(tr("5 s"), this);
+    m_delayToggle->setObjectName(QStringLiteral("delayToggleCheck"));
+    m_delayToggle->setToolTip(tr("Turn a 5 second delay on or off; the seconds stay adjustable"));
+    connect(m_delayToggle, &QCheckBox::toggled, this, [this](bool on) {
+        if (on) {
+            if (m_delay->value() == 0) {
+                m_delay->setValue(5);
+            }
+        } else {
+            m_delay->setValue(0);
+        }
+    });
+    connect(m_delay,
+            QOverload<int>::of(&QSpinBox::valueChanged),
+            this,
+            [this](int value) {
+                const QSignalBlocker blocker(m_delayToggle);
+                m_delayToggle->setChecked(value > 0);
+            });
 
     m_autocapture = new QSpinBox(this);
     m_autocapture->setObjectName(QStringLiteral("autocaptureSpin"));
@@ -107,7 +131,11 @@ CaptureWindow::CaptureWindow(QWidget* parent)
     auto* form = new QFormLayout;
     form->addRow(tr("Mode:"), m_mode);
     form->addRow(tr("Monitor:"), m_monitor);
-    form->addRow(tr("Delay before capture:"), m_delay);
+    auto* delayRow = new QHBoxLayout;
+    delayRow->addWidget(m_delay);
+    delayRow->addWidget(m_delayToggle);
+    delayRow->addStretch();
+    form->addRow(tr("Delay before capture:"), delayRow);
     form->addRow(tr("Auto-snap after region:"), m_autocapture);
     form->addRow(QString(), m_preview);
     form->addRow(QString(), m_clipboard);
@@ -117,6 +145,20 @@ CaptureWindow::CaptureWindow(QWidget* parent)
     auto* layout = new QVBoxLayout(this);
     layout->addLayout(form);
     layout->addWidget(m_capture);
+
+    auto* editLast = new QPushButton(tr("Edit last capture"), this);
+    editLast->setObjectName(QStringLiteral("editLastButton"));
+    editLast->setToolTip(tr("Open the editor with the last capture from the history"));
+    connect(editLast, &QPushButton::clicked, this, [this] {
+        if (PreviewWindow::latestHistoryImage().isEmpty()) {
+            QMessageBox::information(this, tr("Fireshot"), tr("No captures yet."));
+            return;
+        }
+        QProcess::startDetached(QCoreApplication::applicationFilePath(),
+                                { QStringLiteral("editor") });
+        close();
+    });
+    layout->addWidget(editLast);
 
     m_monitor->setEnabled(false);
     m_autocapture->setEnabled(true);

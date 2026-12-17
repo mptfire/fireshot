@@ -30,6 +30,15 @@ public:
     // Current image with all annotations drawn onto it.
     QImage renderedImage() const;
 
+    // Path of the newest capture in the history, or an empty string.
+    static QString latestHistoryImage();
+    // Directory that holds the capture history.
+    static QString historyDirectory();
+
+    // Shows a short confirmation text in the footer and closes the dialog
+    // after the given time (default 700 ms).
+    void confirmAndClose(const QString& message, int milliseconds = 700);
+
 signals:
     void copyRequested(const QImage& image);
     void saveRequested(const QImage& image);
@@ -52,6 +61,7 @@ private:
     QList<Tool> m_toolOrder;
     QList<QToolButton*> m_colorButtons;
     QLabel* m_sizeLabel = nullptr;
+    QLabel* m_status = nullptr;
     int m_thicknessIndex = 1;
 };
 

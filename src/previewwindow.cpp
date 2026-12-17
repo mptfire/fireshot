@@ -22,6 +22,7 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -488,9 +489,9 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
     closeButton->setToolTip(tr("Discard (Escape)"));
     connect(closeButton, &QPushButton::clicked, this, &QDialog::reject);
 
-    toolsRow->addWidget(closeButton);
-    toolsRow->addWidget(saveButton);
     toolsRow->addWidget(copyButton);
+    toolsRow->addWidget(saveButton);
+    toolsRow->addWidget(closeButton);
 
     // Options row: colour swatches + thickness.
     auto* optionsRow = new QHBoxLayout;
@@ -524,6 +525,9 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
     connect(bigger, &QToolButton::clicked, this, [this] { stepThickness(1); });
     optionsRow->addWidget(bigger);
     optionsRow->addStretch();
+    m_status = new QLabel(this);
+    m_status->setObjectName(QStringLiteral("statusLabel"));
+    optionsRow->addWidget(m_status);
 
     m_history = new QListWidget(this);
     m_history->setObjectName(QStringLiteral("historyList"));
@@ -552,6 +556,27 @@ PreviewWindow::PreviewWindow(const QImage& image, QWidget* parent)
 QImage PreviewWindow::renderedImage() const
 {
     return m_canvas->rendered();
+}
+
+QString PreviewWindow::historyDirectory()
+{
+    return historyDir();
+}
+
+QString PreviewWindow::latestHistoryImage()
+{
+    const QDir dir(historyDir());
+    const QFileInfoList files = dir.entryInfoList(
+      { QStringLiteral("fireshot_*.png"), QStringLiteral("fireshot_*.jpg") },
+      QDir::Files,
+      QDir::Time);
+    return files.isEmpty() ? QString() : files.first().absoluteFilePath();
+}
+
+void PreviewWindow::confirmAndClose(const QString& message, int milliseconds)
+{
+    m_status->setText(message);
+    QTimer::singleShot(milliseconds, this, [this] { accept(); });
 }
 
 void PreviewWindow::setTool(Tool tool)

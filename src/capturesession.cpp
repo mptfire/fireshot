@@ -260,8 +260,10 @@ void CaptureSession::showPreview(const QImage& image)
             return;
         }
         report(tr("Copied to the clipboard."));
-        preview->accept();
-        finishAfterClipboardGrace();
+        // A short confirmation in the editor, then close; the process stays long
+        // enough for a clipboard manager to take the image.
+        preview->confirmAndClose(tr("Copied to clipboard"));
+        QTimer::singleShot(1000, this, [this] { finish(ExitSuccess); });
     });
     connect(preview, &PreviewWindow::saveRequested, this, [this, preview](const QImage& annotated) {
         QString error;

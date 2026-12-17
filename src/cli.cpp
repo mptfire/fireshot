@@ -2,6 +2,8 @@
 
 #include "capturewindow.h"
 #include "capturesession.h"
+#include "output.h"
+#include "previewwindow.h"
 #include "screengrabber.h"
 
 #include <QApplication>
@@ -11,6 +13,7 @@
 #include <QCursor>
 #include <QDialog>
 #include <QGuiApplication>
+#include <QImage>
 #include <QScreen>
 #include <QTextStream>
 #include <QTimer>
@@ -26,6 +29,7 @@ struct ParseResult
     CaptureOptions options;
     bool listScreens = false;
     bool launcher = false;
+    bool editor = false;
     // Text for standard output when status is Help.
     QString text;
     // Message for standard error when status is Error.
@@ -42,6 +46,7 @@ QString usageText()
         "  full    Capture every screen without interaction\n"
         "  screen  Capture one monitor\n"
         "  launcher  Open the capture window (mode, delay, outputs)\n"
+        "  editor    Open the editor with the last capture from the history\n"
         "  info    List the monitors and the capture backend\n"
         "\n"
         "The options of a command are listed by: fireshot <command> --help\n");
@@ -137,6 +142,10 @@ ParseResult parse(const QStringList& arguments)
     } else if (command == QLatin1String("launcher")) {
         result.status = ParseResult::Status::Run;
         result.launcher = true;
+        return result;
+    } else if (command == QLatin1String("editor")) {
+        result.status = ParseResult::Status::Run;
+        result.editor = true;
         return result;
     } else if (command.startsWith(QLatin1Char('-'))) {
         result.error = QStringLiteral("The command comes first, for example: fireshot gui --delay 3000");
@@ -295,6 +304,39 @@ int run(QApplication& app, const QStringList& arguments)
         auto* window = new CaptureWindow;
         QObject::connect(window, &QDialog::finished, &app, [&app](int) { app.quit(); });
         window->show();
+        return app.exec();
+    }
+    if (parsed.editor) {
+        const QString path = PreviewWindow::latestHistoryImage();
+        QImage image(path);
+        if (path.isEmpty() || image.isNull()) {
+            QTextStream err(stderr);
+            err << "fireshot: no capture in the history yet.\n";
+            err.flush();
+            return CaptureSession::ExitFailure;
+        }
+        auto* preview = new PreviewWindow(image);
+        preview->setAttribute(Qt::WA_DeleteOnClose);
+        QObject::connect(preview, &PreviewWindow::copyRequested, &app, [preview](const QImage& annotated) {
+            QString error;
+            if (!Output::copyToClipboard(annotated, &error)) {
+                QTextStream(stderr) << "fireshot: " << error << "\n";
+                return;
+            }
+            preview->confirmAndClose(QCoreApplication::translate("PreviewWindow", "Copied to clipboard"));
+        });
+        QObject::connect(preview, &PreviewWindow::saveRequested, &app, [preview](const QImage& annotated) {
+            QString error;
+            const QString target = Output::targetFilePath(Output::defaultDirectory(), &error);
+            if (target.isEmpty() || !Output::writeToPath(annotated, target, &error)) {
+                QTextStream(stderr) << "fireshot: " << error << "\n";
+                return;
+            }
+            preview->confirmAndClose(QStringLiteral("Saved to %1").arg(target));
+        });
+        QObject::connect(preview, &QDialog::accepted, &app, [&app] { app.exit(CaptureSession::ExitSuccess); });
+        QObject::connect(preview, &QDialog::rejected, &app, [&app] { app.exit(CaptureSession::ExitSuccess); });
+        preview->show();
         return app.exec();
     }
 
