@@ -21,15 +21,50 @@ Zone: mptfire.de (assumed from the CCP paste — confirm). TTL 86400:
 Each directory is self-contained (its own `assets/`), so any of them can be
 served as a vhost root directly.
 
+## Server stack — CONFIRMED Caddy (probed 2026-12-17)
+
+`178.254.39.208` runs **Caddy** (Server header on the 308 redirects;
+firemolly.mptfire.de is served by it). Caddy auto-obtains Let's Encrypt
+certificates for any hostname added to the Caddyfile, so the deploy is:
+upload the three roots, add three site blocks, reload.
+
 ## Upload
 
 ```sh
-rsync -a --delete website/landing/  USER@178.254.39.208:/var/www/fireshot/landing/
-rsync -a --delete website/download/ USER@178.254.39.208:/var/www/fireshot/download/
-rsync -a --delete website/staging/  USER@178.254.39.208:/var/www/fireshot/staging/
+ssh USER@178.254.39.208 'mkdir -p /srv/fireshot/{landing,download,staging}'
+rsync -a --delete website/landing/  USER@178.254.39.208:/srv/fireshot/landing/
+rsync -a --delete website/download/ USER@178.254.39.208:/srv/fireshot/download/
+rsync -a --delete website/staging/  USER@178.254.39.208:/srv/fireshot/staging/
 ```
 
-## nginx (suggested)
+## Caddyfile (append + reload)
+
+```caddyfile
+fireshot.mptfire.de {
+    root * /srv/fireshot/landing
+    file_server
+}
+getfireshot.mptfire.de {
+    root * /srv/fireshot/download
+    file_server
+}
+staging.fireshot.mptfire.de {
+    root * /srv/fireshot/staging
+    file_server
+}
+```
+
+```sh
+# systemd install:      systemctl reload caddy
+# docker install:       docker exec <caddy> caddy reload --config /etc/caddy/Caddyfile
+# validate first:       caddy validate --config /etc/caddy/Caddyfile
+```
+
+Certificates are automatic (ACME HTTP-01; port 80 already redirects). The
+staging site is `noindex, nofollow` with a disallow-all robots.txt and can
+additionally sit behind basic auth or an IP allowlist.
+
+## nginx (alternative, only if Caddy is replaced)
 
 ```nginx
 server {
@@ -38,20 +73,10 @@ server {
     root /var/www/fireshot/landing;
     index index.html;
 }
-# repeat with server_name getfireshot.mptfire.de  -> root .../download
-# and        server_name staging.fireshot.mptfire.de -> root .../staging
+# repeat for getfireshot.mptfire.de -> .../download
+# and        staging.fireshot.mptfire.de -> .../staging
 ```
-
-Then TLS:
 
 ```sh
 certbot --nginx -d fireshot.mptfire.de -d getfireshot.mptfire.de -d staging.fireshot.mptfire.de
 ```
-
-Staging is `noindex, nofollow` and ships a `robots.txt` that disallows all;
-while still private it can additionally sit behind basic auth or an IP
-allowlist.
-
-**Not assumed:** the stack on 178.254.39.208. Match however firemolly is
-served there (nginx, Caddy, Docker) and adapt; the pages are plain static
-files with no build step.
