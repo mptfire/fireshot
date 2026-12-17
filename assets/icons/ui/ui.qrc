@@ -1,0 +1,46 @@
+<RCC>
+  <qresource prefix="/icons/ui">
+    <file>png/autocapture-16.png</file>
+    <file>png/autocapture-24.png</file>
+    <file>png/autocapture-32.png</file>
+    <file>png/cancel-16.png</file>
+    <file>png/cancel-24.png</file>
+    <file>png/cancel-32.png</file>
+    <file>png/clipboard-16.png</file>
+    <file>png/clipboard-24.png</file>
+    <file>png/clipboard-32.png</file>
+    <file>png/confirm-16.png</file>
+    <file>png/confirm-24.png</file>
+    <file>png/confirm-32.png</file>
+    <file>png/folder-save-16.png</file>
+    <file>png/folder-save-24.png</file>
+    <file>png/folder-save-32.png</file>
+    <file>png/fullscreen-16.png</file>
+    <file>png/fullscreen-24.png</file>
+    <file>png/fullscreen-32.png</file>
+    <file>png/logo-mark-16.png</file>
+    <file>png/logo-mark-24.png</file>
+    <file>png/logo-mark-32.png</file>
+    <file>png/monitor-16.png</file>
+    <file>png/monitor-24.png</file>
+    <file>png/monitor-32.png</file>
+    <file>png/pin-16.png</file>
+    <file>png/pin-24.png</file>
+    <file>png/pin-32.png</file>
+    <file>png/redo-16.png</file>
+    <file>png/redo-24.png</file>
+    <file>png/redo-32.png</file>
+    <file>png/region-16.png</file>
+    <file>png/region-24.png</file>
+    <file>png/region-32.png</file>
+    <file>png/settings-16.png</file>
+    <file>png/settings-24.png</file>
+    <file>png/settings-32.png</file>
+    <file>png/timer-16.png</file>
+    <file>png/timer-24.png</file>
+    <file>png/timer-32.png</file>
+    <file>png/undo-16.png</file>
+    <file>png/undo-24.png</file>
+    <file>png/undo-32.png</file>
+  </qresource>
+</RCC>

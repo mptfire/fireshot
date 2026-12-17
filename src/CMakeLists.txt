@@ -17,7 +17,7 @@ target_link_libraries(fireshot_core PUBLIC Qt6::Widgets Qt6::DBus)
 target_include_directories(fireshot_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(fireshot_core PUBLIC FIRESHOT_VERSION="${PROJECT_VERSION}")
 
-add_executable(fireshot main.cpp ${PROJECT_SOURCE_DIR}/assets/icons/icons.qrc)
+add_executable(fireshot main.cpp ${PROJECT_SOURCE_DIR}/assets/icons/icons.qrc ${PROJECT_SOURCE_DIR}/assets/icons/ui/ui.qrc)
 target_link_libraries(fireshot PRIVATE fireshot_core)
 
 install(TARGETS fireshot RUNTIME DESTINATION bin)

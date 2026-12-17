@@ -42,9 +42,12 @@ CaptureWindow::CaptureWindow(QWidget* parent)
 
     m_mode = new QComboBox(this);
     m_mode->setObjectName(QStringLiteral("modeCombo"));
-    m_mode->addItem(tr("Rectangular region"), int(CaptureMode::Gui));
-    m_mode->addItem(tr("Full screen (all monitors)"), int(CaptureMode::Full));
-    m_mode->addItem(tr("One monitor"), int(CaptureMode::Screen));
+    auto uiIcon = [](const char* name) {
+        return QIcon(QStringLiteral(":/icons/ui/png/%1-24.png").arg(QLatin1String(name)));
+    };
+    m_mode->addItem(uiIcon("region"), tr("Rectangular region"), int(CaptureMode::Gui));
+    m_mode->addItem(uiIcon("fullscreen"), tr("Full screen (all monitors)"), int(CaptureMode::Full));
+    m_mode->addItem(uiIcon("monitor"), tr("One monitor"), int(CaptureMode::Screen));
 
     m_monitor = new QComboBox(this);
     m_monitor->setObjectName(QStringLiteral("monitorCombo"));
