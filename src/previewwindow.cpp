@@ -684,8 +684,15 @@ void PreviewWindow::replaceHistoryWithRedacted(const QImage& annotated)
     const QFileInfo info(m_sessionHistoryPath);
     QFile::remove(m_sessionHistoryPath);
     m_sessionHistoryPath = QString();
-    const QString saved =
-      saveHistoryImage(annotated, QDir(historyDir()), info.completeBaseName());
+    // Re-save the redacted render under the same base name. The extension can
+    // flip (.png <-> .jpg around the 250 KB cap); the old file is removed first.
+    // If the name is taken again (O_EXCL collision), retry with a numeric suffix.
+    const QString base = info.completeBaseName();
+    const QDir dir(historyDir());
+    QString saved = saveHistoryImage(annotated, dir, base);
+    for (int attempt = 1; saved.isEmpty() && attempt < 100; ++attempt) {
+        saved = saveHistoryImage(annotated, dir, QStringLiteral("%1-%2").arg(base).arg(attempt));
+    }
     if (!saved.isEmpty()) {
         m_sessionHistoryPath = saved;
     }

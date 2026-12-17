@@ -380,6 +380,7 @@ private Q_SLOTS:
     void writeUniquePngCreatesPrivateFileAndNumbers();
     void writeUniquePngDoesNotFollowSymlink();
     void sanitizeForExportStripsText();
+    void sanitizeHandlesIndexedAndMono();
 };
 
 void TestOutput::directoryGetsAnAutomaticPngName()
@@ -587,6 +588,28 @@ void TestOutput::sanitizeForExportStripsText()
     QVERIFY(clean.textKeys().isEmpty());
 }
 
+void TestOutput::sanitizeHandlesIndexedAndMono()
+{
+    QImage indexed(8, 8, QImage::Format_Indexed8);
+    indexed.setColorCount(2);
+    indexed.setColor(0, qRgb(0, 0, 0));
+    indexed.setColor(1, qRgb(255, 0, 0));
+    indexed.fill(1);
+    const QImage cleanIndexed = Output::sanitizeForExport(indexed);
+    QVERIFY(!cleanIndexed.isNull());
+    QCOMPARE(cleanIndexed.pixelColor(0, 0), QColor(255, 0, 0));
+
+    QImage mono(8, 8, QImage::Format_Mono);
+    mono.setColorCount(2);
+    mono.setColor(0, qRgb(0, 0, 0));
+    mono.setColor(1, qRgb(255, 255, 255));
+    mono.fill(0);
+    QCOMPARE(mono.pixelColor(0, 0), QColor(Qt::black));
+    const QImage cleanMono = Output::sanitizeForExport(mono);
+    QVERIFY(!cleanMono.isNull());
+    QCOMPARE(cleanMono.pixelColor(0, 0), QColor(Qt::black));
+}
+
 class TestPreviewWindow : public QObject
 {
     Q_OBJECT
@@ -606,6 +629,7 @@ private Q_SLOTS:
     void discardDeletesTheHistoryEntry();
     void recordHistoryFalseAddsNothing();
     void redactPaintsSolidBlack();
+    void redactedSaveReplacesHistoryEntry();
 };
 
 void TestPreviewWindow::copyButtonRaisesCopyRequested()
@@ -845,6 +869,57 @@ void TestPreviewWindow::redactPaintsSolidBlack()
 
     const QImage rendered = window.renderedImage();
     QCOMPARE(rendered.pixelColor(rendered.width() / 2, rendered.height() / 2), QColor(17, 17, 17));
+}
+
+void TestPreviewWindow::redactedSaveReplacesHistoryEntry()
+{
+    const QDir dir(PreviewWindow::historyDirectory());
+    const QStringList filters = { QStringLiteral("fireshot_*.png"), QStringLiteral("fireshot_*.jpg") };
+    const QStringList before = dir.entryList(filters, QDir::Files | QDir::NoSymLinks);
+
+    QImage image(200, 120, QImage::Format_ARGB32);
+    image.fill(Qt::white);
+    PreviewWindow window(image);
+    window.show();
+    QTest::qWait(30);
+
+    QString original;
+    for (const QString& name : dir.entryList(filters, QDir::Files | QDir::NoSymLinks)) {
+        if (!before.contains(name)) {
+            original = dir.filePath(name);
+        }
+    }
+    QVERIFY(!original.isEmpty());
+
+    QTemporaryDir outDir;
+    window.wireDefaultActions(outDir.path());
+
+    auto* redact = window.findChild<QToolButton*>(QStringLiteral("redactButton"));
+    QVERIFY(redact);
+    QTest::mouseClick(redact, Qt::LeftButton);
+    auto* canvas = window.findChild<QWidget*>(QStringLiteral("canvas"));
+    QVERIFY(canvas);
+    const QPoint centre = canvas->rect().center();
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, centre - QPoint(40, 30));
+    QTest::mouseMove(canvas, centre + QPoint(40, 30));
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, centre + QPoint(40, 30));
+
+    auto* saveButton = window.findChild<QPushButton*>(QStringLiteral("saveButton"));
+    QVERIFY(saveButton);
+    QTest::mouseClick(saveButton, Qt::LeftButton);
+    QTest::qWait(50);
+
+    // The old unredacted history entry must be gone or overwritten with redacted pixels.
+    if (QFileInfo::exists(original)) {
+        const QImage oldImage(original);
+        QCOMPARE(oldImage.pixelColor(oldImage.width() / 2, oldImage.height() / 2),
+                 QColor(17, 17, 17));
+    }
+    const QString latest = PreviewWindow::latestHistoryImage();
+    QVERIFY(!latest.isEmpty());
+    const QImage latestImage(latest);
+    QCOMPARE(latestImage.pixelColor(latestImage.width() / 2, latestImage.height() / 2),
+             QColor(17, 17, 17));
 }
 
 // One main for all test classes; QTEST_MAIN would define it more than once.

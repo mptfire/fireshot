@@ -26,6 +26,7 @@ private Q_SLOTS:
     void portalTempFileCheckRejectsSymlink();
     void portalTempFileCheckRejectsStaleFile();
     void portalTempFileCheckAcceptsFreshTempFile();
+    void portalTempFileCheckRejectsInvalidTime();
 };
 
 void TestPortalHelpers::requestPathFollowsThePortalSpec()
@@ -105,6 +106,19 @@ void TestPortalHelpers::portalTempFileCheckAcceptsFreshTempFile()
 
     const QDateTime now = QDateTime::currentDateTimeUtc();
     QVERIFY(ScreenGrabber::isSafePortalTempFile(path, now));
+    file.close();
+    file.remove();
+}
+
+void TestPortalHelpers::portalTempFileCheckRejectsInvalidTime()
+{
+    QTemporaryFile file(QDir::tempPath() + QStringLiteral("/fireshot-portal-inv-XXXXXX.png"));
+    QVERIFY(file.open());
+    file.write("x");
+    file.flush();
+    const QString path = file.fileName();
+
+    QVERIFY(!ScreenGrabber::isSafePortalTempFile(path, QDateTime())); // invalid timestamp
     file.close();
     file.remove();
 }
