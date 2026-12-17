@@ -15,17 +15,17 @@ session.
 | — | Websites live: fireshot / getfireshot / staging.fireshot.mptfire.de (staging unlinked, noindex) | afed3b1, 9a98d6d |
 | — | Source public: **GitHub** github.com/mptfire/fireshot · **ngit/Nostr** (gitworkshop link in site footers) | 7fa0955 |
 | — | Post-capture UX research (preview / annotate / editor options) | docs/post-capture-ux-research.md |
+| **F0** | UX fixes: clipboard unticked by default; clipboard grace delay 300 ms; "Show preview after capture" checkbox (on by default) | 8efa550 |
+| **F6a** | **Post-capture preview window** (image + Copy / Save / Close, Ctrl+C / Ctrl+S / Esc; `--preview`) | 8efa550 |
 
 ## Next (post-capture UX, researched 2026-12-17)
 
 Research: `docs/post-capture-ux-research.md`.
-Recommendation: build F6a now, design for F6b, skip F6c.
+Done: F0 and F6a (8efa550).
 
 | ID | Feature | Note |
 |---|---|---|
-| F0 | UX fixes: untick "Copy to clipboard" default (drag must not auto-commit); clipboard grace delay ~200–400 ms; "Show preview after capture" setting | do with F6a |
-| F6a | Post-capture **preview window** (image + Copy / Save / Close) | ~1 session |
-| F6b | **Flameshot-style annotate UI** (arrow, line, rect, ellipse, marker, text, pixelate/blur, numbering, colour, undo/redo) | medium-large; builds on F6a |
+| F6b | **Flameshot-style annotate UI** (arrow, line, rect, ellipse, marker, text, pixelate/blur, numbering, colour, undo/redo) | medium-large; builds on F6a's preview window |
 | F6c | **Snagit-style editor** (history/library, outputs) | largest; likely out of scope for a lightweight tool |
 | M4 rest | Man page, AppStream metainfo (needs screenshot), Flatpak manifest | packaging for v0.1.0 |
 
