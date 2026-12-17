@@ -6,7 +6,7 @@ Screenshot tool for Linux with a visible countdown before a delayed capture.
 Written from scratch in C++ with Qt 6. No code is taken from Flameshot,
 which served as the feature reference.
 
-Status: prototype (0.1.0). Not yet licensed; see "License" below.
+Status: prototype (0.1.0), MIT licensed (see "License" below).
 
 ## What it does
 
@@ -17,7 +17,9 @@ Status: prototype (0.1.0). Not yet licensed; see "License" below.
   same region is delivered — this is how an open menu or tooltip gets into
   the shot.
 - `launcher`: opens the capture window — mode, delay, auto-snap, outputs and
-  one Capture button. This is what the menu entry runs.
+  one Capture button. This is what the menu entry runs. "Show preview after
+  capture" is ticked by default; "Copy to clipboard" is not, so a drag does
+  not silently commit.
 - `full`: captures every screen without interaction.
 - `screen`: captures one monitor.
 - `info`: lists the monitors and the capture backend.
@@ -33,6 +35,15 @@ Any capture command accepts:
 | `-p, --path <path>` | Save to a directory or a PNG file; existing files are never overwritten |
 | `-c, --clipboard` | Copy to the clipboard |
 | `-r, --raw` | Write the PNG to standard output |
+| `--preview` | After the capture, show a preview window with Copy (Ctrl+C), Save (Ctrl+S) and Close (Esc) |
+
+The post-capture **editor** shows the captured image on a canvas with a
+small annotation toolbar (Arrow, Rectangle, Text, Undo / Ctrl+Z) and a strip
+of the last 30 captures along the bottom - click a thumbnail to reopen it.
+**Copy** copies the annotated image to the clipboard and closes (the process
+then stays alive ~300 ms so the clipboard manager can take it), **Save**
+writes to the pictures folder under an automatic name, **Close** or Escape
+discards.
 
 The countdown overlay is a small always-on-top badge showing the seconds left
 and a ring that empties. The rest of the screen stays clickable, so a menu or

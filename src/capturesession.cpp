@@ -52,7 +52,9 @@ CaptureSession::CaptureSession(const CaptureOptions& options, QObject* parent)
 void CaptureSession::start()
 {
     if (m_options.delayMilliseconds <= 0) {
-        capture();
+        // The launcher window may have just been hidden; give the compositor
+        // the same settle pause the countdown path gets before grabbing.
+        QTimer::singleShot(qMax(0, m_options.settleMilliseconds), this, &CaptureSession::capture);
         return;
     }
 
@@ -251,9 +253,9 @@ void CaptureSession::showPreview(const QImage& image)
     auto* preview = new PreviewWindow(image);
     preview->setAttribute(Qt::WA_DeleteOnClose);
 
-    connect(preview, &PreviewWindow::copyRequested, this, [this, preview, image] {
+    connect(preview, &PreviewWindow::copyRequested, this, [this, preview](const QImage& annotated) {
         QString error;
-        if (!Output::copyToClipboard(image, &error)) {
+        if (!Output::copyToClipboard(annotated, &error)) {
             report(error);
             return;
         }
@@ -261,10 +263,10 @@ void CaptureSession::showPreview(const QImage& image)
         preview->accept();
         finishAfterClipboardGrace();
     });
-    connect(preview, &PreviewWindow::saveRequested, this, [this, preview, image] {
+    connect(preview, &PreviewWindow::saveRequested, this, [this, preview](const QImage& annotated) {
         QString error;
         const QString target = Output::targetFilePath(Output::defaultDirectory(), &error);
-        if (target.isEmpty() || !Output::writeToPath(image, target, &error)) {
+        if (target.isEmpty() || !Output::writeToPath(annotated, target, &error)) {
             report(error);
             return;
         }
