@@ -1,112 +1,133 @@
 # Fireshot
 
-![Fireshot — Qt 6 screenshot tool for Linux](assets/readme-hero.webp)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Qt 6 · C++20](https://img.shields.io/badge/Qt%206-C%2B%2B20-success.svg)](#build)
+[![CI](https://github.com/mptfire/fireshot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mptfire/fireshot/actions/workflows/ci.yml)
+![Zero telemetry](https://img.shields.io/badge/telemetry-none-success.svg)
 
-Screenshot tool for Linux with a visible countdown before a delayed capture.
-Written from scratch in C++ with Qt 6. No code is taken from Flameshot,
-which served as the feature reference.
+Lightweight screenshot and annotation tool for Linux with a visible countdown
+before a delayed capture. Written from scratch in C++20 with Qt 6 (MIT).
 
-Status: prototype (0.1.0), MIT licensed (see "License" below).
+| Launcher | Countdown overlay | Editor |
+|---|---|---|
+| ![Launcher](assets/screenshots/launcher.png) | ![Countdown](assets/screenshots/countdown.png) | ![Editor](assets/screenshots/editor.png) |
 
-## What it does
+## Why Fireshot
 
-- `gui`: shows the screen and lets a region be dragged out. Enter copies,
-  Ctrl+S saves, Esc cancels, arrow keys move, Shift+arrows resize,
-  Ctrl+arrows move by 10. Pressing T on a selection starts a 5 s countdown
-  anchored on the region; when it ends the screen is captured again and the
-  same region is delivered — this is how an open menu or tooltip gets into
-  the shot.
-- `launcher`: opens the capture window — mode, delay, auto-snap, outputs and
-  one Capture button. This is what the menu entry runs. "Show preview after
-  capture" is ticked by default; "Copy to clipboard" is not, so a drag does
-  not silently commit.
-- `full`: captures every screen without interaction.
-- `screen`: captures one monitor.
-- `info`: lists the monitors and the capture backend.
+- **~0.5 MB native binary**, 43 linked libraries — no Electron, no web view, no runtime.
+- **Zero network stack**: no HTTP code, no telemetry, no analytics, no crash uploads.
+- **Wayland** through the xdg-desktop-portal `Screenshot` interface, with an **X11** fallback.
+- **Countdown overlay** — a movie-style badge before the capture (click or Esc cancels, `+`/`−` shift 5 s).
+- **Auto re-capture** — select a region, press `T`: the screen is grabbed again after the delay
+  and the exact same region is delivered, so menus, tooltips and pop-ups make it into the shot.
+- **Editor** — arrow, line, rectangle, ellipse, pencil, marker, text, pixelate and a **solid opaque
+  Redact** tool; 7 colours, size, undo/redo, light (default) and dark theme.
+- **Privacy-built** — history is 0700 dir / 0600 files, `--no-history`, Discard removes the
+  just-saved entry, Copy/Save after Redact replaces the history entry with the redacted render,
+  exports strip tEXt/iTXt metadata and normalise ICC profiles to sRGB.
+- **Packaged**: desktop file with icon, man page, AppStream metadata, Flatpak manifest.
 
-Any capture command accepts:
+## Install
+
+### Flatpak (from the manifest)
+
+```sh
+flatpak-builder --user --install-deps-from=flathub --force-clean \
+    build-flatpak packaging/flatpak/org.fireshot.Fireshot.json
+flatpak run org.fireshot.Fireshot
+```
+
+### Build from source
+
+Requires Qt 6.2+ (Widgets, DBus, Test), CMake 3.22 and a C++20 compiler.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+cmake --install build --prefix ~/.local
+```
+
+| Distro | Packages |
+|---|---|
+| Fedora | `gcc-c++ cmake qt6-qtbase-devel qt6-qtbase-devel-tools qt6-qtsvg-devel` |
+| Debian/Ubuntu | `g++ cmake build-essential qt6-base-dev qt6-base-dev-tools qt6-svg-dev` |
+| Arch | `base-devel cmake qt6-base qt6-tools qt6-svg` |
+
+Installing to `~/.local` puts `fireshot` in `~/.local/bin` and a **Fireshot** launcher in the
+application menu.
+
+## CLI quick reference
+
+| Command | What it does |
+|---|---|
+| `fireshot launcher` | Capture window: mode, delay (with 5 s switch), auto-snap, preview, outputs. This is what the menu entry runs. |
+| `fireshot gui` | Frozen screen, drag a region. Enter copies, Ctrl+S saves, Esc cancels; arrows move, Shift+arrows resize, Ctrl+arrows move by 10. `T` starts a 5 s countdown then re-captures the region. |
+| `fireshot full` | Capture every screen. |
+| `fireshot screen [-n N]` | Capture one monitor. |
+| `fireshot editor` | Open the editor on the newest capture in the history. |
+| `fireshot info` | List monitors and the capture backend. |
 
 | Option | Effect |
 |---|---|
 | `-d, --delay <ms>` | Wait before capturing |
-| `--countdown <auto\|never>` | Show the overlay during a delay (default auto) |
+| `--countdown <auto\|never>` | Show the countdown overlay during a delay (default auto) |
 | `--settle <ms>` | Pause between hiding the overlay and capturing (default 250) |
-| `--autocapture <ms>` | gui only: after the drag, count down and re-capture the region automatically |
+| `--autocapture <ms>` | `gui` only: after the drag, count down and re-capture the region automatically |
 | `-p, --path <path>` | Save to a directory or a PNG file; existing files are never overwritten |
 | `-c, --clipboard` | Copy to the clipboard |
-| `-r, --raw` | Write the PNG to standard output |
-| `--preview` | After the capture, show a preview window with Copy (Ctrl+C), Save (Ctrl+S) and Close (Esc) |
-
-The post-capture **editor** shows the captured image on a canvas with a
-small annotation toolbar (Arrow, Rectangle, Text, Undo / Ctrl+Z) and a strip
-of the last 30 captures along the bottom - click a thumbnail to reopen it
-(each history entry is capped at 250 KB: PNG when it fits, otherwise JPEG
-with lowered quality / smaller size).
-**Copy** copies the annotated image to the clipboard and closes (the process
-then stays alive ~300 ms so the clipboard manager can take it), **Save**
-writes to the pictures folder under an automatic name, **Close** or Escape
-discards.
-
-The countdown overlay is a small always-on-top badge showing the seconds left
-and a ring that empties. The rest of the screen stays clickable, so a menu or
-tooltip can be opened while it runs. Clicking the badge or pressing Escape
-cancels; `+` and `-` shift the deadline by 5 seconds when the badge has focus.
-
-Examples:
+| `-r, --raw` | Write the PNG capture to standard output |
+| `--preview` | Show the editor after the capture |
+| `--no-history` | Do not store this capture in the local editor history |
 
 ```sh
 fireshot full -d 3000 -c                    # 3 s countdown, all screens to clipboard
 fireshot gui --delay 5000 -p ~/Pictures     # countdown, then drag a region, auto-save
-fireshot gui --autocapture 3000 -c          # drag region, 3 s countdown, fresh capture of it to clipboard
+fireshot gui --autocapture 3000 -c          # drag region, 3 s countdown, fresh capture to clipboard
 fireshot screen -n 0 --raw > monitor.png    # first monitor as a file
 fireshot info
 ```
 
 Exit codes: 0 success, 1 usage error, 2 capture failed, 3 cancelled.
 
-## Build
-
-Requires Qt 6.2 or newer (Widgets, DBus, Test), CMake 3.22 and a C++20 compiler.
-
-```sh
-cmake -S . -B build
-cmake --build build
-ctest --test-dir build --output-on-failure
-./build/src/fireshot info
-```
-
 ## How it captures
 
-- Wayland: through the `Screenshot` interface of xdg-desktop-portal, because
-  the compositor does not let a regular client read the screen. A compositor
-  may show a consent dialog; KDE does not for this request.
-- X11: Qt grabs each screen and the results are combined into one image.
-- A portal capture that gets no answer within 30 seconds is reported as
-  failed, and the portal is asked to close the half-made request, so a stuck
-  portal cannot hang Fireshot indefinitely.
+- **Wayland**: `org.freedesktop.portal.Screenshot` over the session bus (the compositor does not let
+  a regular client read the screen). The request object path is predicted from our unique bus name
+  and a 64-bit `handle_token`, subscribed before the call; a 180 s timeout closes a stuck request.
+- **X11**: Qt grabs each screen and combines them into one image.
+- Region selection happens on the already-captured image, so the result matches the selection on
+  both platforms.
 
-Region selection happens on the already-captured image, so the result matches
-what was selected on both platforms.
-- Tooltips auto-hide after a few seconds; for those prefer a short auto-capture
-countdown (--autocapture 1500) or capture menus, which stay open.
+## Security & privacy
+
+- No network code at all; the app makes no outbound connections.
+- Local capture history under `$XDG_DATA_HOME/fireshot/Fireshot/history` is `0700` / `0600`,
+  capped at 30 entries of ≤250 KB, and optional (`--no-history` / Discard / Clear history).
+- Exports are stripped of text metadata and convert ICC profiles to sRGB.
+- See [SECURITY.md](SECURITY.md) for the threat model and reporting, and
+  [docs/security-privacy-audit.md](docs/security-privacy-audit.md) for the audit findings.
 
 ## Known limits
 
-- No tray icon, daemon, global shortcut or settings window yet. Each run is
-  one process.
-- Clipboard content lives only while a clipboard manager keeps it. This
-  Plasma desktop does (Klipper runs inside plasmashell), so `--clipboard`
-  survives exit here; on desktops without one the copy is lost when the
-  process exits. Check with: `wl-paste | file -`.
-- On Wayland the selector covers the monitor under the pointer. Dragging a
-  region across two monitors is not supported.
-- With monitors of different scale factors, the scale of a portal capture is
-  estimated from the image width.
+- No tray icon, daemon, global shortcut or settings window yet — each run is one process.
+- On Wayland the selector covers the monitor under the pointer; dragging a region across two
+  monitors is not supported.
+- With mixed scale factors the portal capture scale is estimated from the image width.
 - Keyboard focus for the badge is not guaranteed on Wayland; click to cancel.
+- A portal capture timeout of 180 s applies when the compositor shows a consent dialog slowly.
+
+## Development
+
+- Build files: `CMakeLists.txt`; sources in `src/`, tests in `tests/`.
+- Roadmap and design docs: [docs/roadmap.md](docs/roadmap.md),
+  [docs/post-capture-ux-research.md](docs/post-capture-ux-research.md),
+  [docs/flameshot-comparison.md](docs/flameshot-comparison.md),
+  [docs/editor-design-evaluation.md](docs/editor-design-evaluation.md).
+- Changelog: [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-MIT, see the LICENSE file. Written from scratch for this project; Flameshot
-served as the feature reference only and no code was taken from it. The icon
-and hero artwork in `assets/` were created by the owner and carry the same
-MIT licence.
+MIT — see [LICENSE](LICENSE). Written from scratch; Flameshot served as a feature reference only
+and no code was taken from it. The icon and artwork in `assets/` were created for this project
+and carry the same MIT licence.

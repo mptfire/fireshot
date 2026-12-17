@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install Qt 6 and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qt6-base-dev qt6-base-dev-tools ninja-build libgl1-mesa-dev
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build --output-on-failure
+
+      - name: ELF hardening check
+        run: |
+          set -euo pipefail
+          readelf -lWd build/src/fireshot > readelf.txt
+          grep -q 'GNU_RELRO' readelf.txt
+          grep -q 'BIND_NOW' readelf.txt
+          grep -Eq 'GNU_STACK.* RW ' readelf.txt
+          if grep -Eq 'GNU_STACK.* RWE' readelf.txt; then
+            echo 'GNU_STACK is executable'; exit 1
+          fi
+          echo 'ELF hardening checks passed'
