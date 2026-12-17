@@ -22,6 +22,7 @@ session.
 | **F6b must** | Editor tools: Line, Ellipse, Pencil, Marker, Pixelate; colour swatches (7); size −/+; Redo; dark editor theme; design evaluation doc | (editor v2) |
 | — | Editor polish: Copy/Save/Close order, Copy confirmation, `fireshot editor` + launcher "Edit last capture", launcher 5 s delay switch | d446bb6 |
 | — | Landing review (`docs/landing-review.md`): real screenshot in hero recommended, GIF later | doc |
+| — | Editor theme switch (light default + Dark theme box); M4: flatpak-builder build + sandbox run verified | d035f72 |
 
 ## Next (post-capture UX, researched 2026-12-17)
 
